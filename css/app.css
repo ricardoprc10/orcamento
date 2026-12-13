@@ -234,6 +234,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .hero .bar.over i { background: #ff8080; }
 .hero .lim { color: #ffffffd9; font-size: .86rem; font-weight: 700; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff66; }
 .hero .lim.solo { display: block; margin: -4px 0 12px; }
+.payoff { padding: 12px 16px; }
+.prow { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: .92rem; }
+.prow.tot { border-top: 1px solid var(--ln); margin-top: 6px; padding-top: 10px; font-weight: 700; font-size: 1rem; }
 /* Saldo no Início */
 .hero.bal { padding: 12px 18px 18px; }
 .hero.bal .home-h { margin: 0; }
