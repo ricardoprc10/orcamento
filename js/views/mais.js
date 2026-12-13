@@ -2,7 +2,7 @@
 
 import { S, entries, storedSize } from '../store.js';
 import { eur, fmtDate, thisMonth, today } from '../util.js';
-import { cardDebt, cardRoom, luxStatus, regState, tagList, peopleBalances } from '../calc.js';
+import { cardDebt, cardRoom, luxStatus, luxInYear, regState, tagList, peopleBalances } from '../calc.js';
 import { appbar } from '../ui.js';
 import { glyph, bubble } from '../icons.js';
 import { themePref } from '../ui.js';
@@ -12,7 +12,7 @@ import { pinOn, bioOn } from '../lock.js';
 export function render() {
   const cfg = S.cfg, all = entries(), y = thisMonth().slice(0, 4);
   const yr = all.filter(e => e.d.startsWith(y));
-  const left = cfg.lux.reduce((s, l) => s + Math.max(0, luxStatus(l, yr).left), 0);
+  const left = cfg.lux.filter(l => luxInYear(l, y)).reduce((s, l) => s + Math.max(0, luxStatus(l, yr).left), 0);
   const debt = cardDebt(all), room = cardRoom(cfg, all);
   const due = regState(cfg, S.months, today()).filter(x => x.due && !x.paid).length;
   const limits = cfg.cats.filter(c => c.m || c.a).length;

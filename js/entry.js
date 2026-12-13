@@ -2,7 +2,7 @@
 
 import { S, V, entries, addEntry, replaceEntry, removeEntry, snapshot, restoreSnapshot, rerender } from './store.js';
 import { esc, eur, uid, today, addDays, fmtDate, parseMoney, moneyInput } from './util.js';
-import { usage, balances, lastOfCat, frequentEntries, cardRoom, tagList, cleanTag, peopleBalances, paidV } from './calc.js';
+import { usage, balances, lastOfCat, frequentEntries, cardRoom, tagList, cleanTag, peopleBalances, paidV, luxInYear } from './calc.js';
 import { norm, round2 } from './util.js';
 import { sheet, toast, withUndo, catIcon, incIcon, luxSaved } from './ui.js';
 import { glyph, bubble } from './icons.js';
@@ -121,14 +121,22 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     const sel = cfg.cats.find(c => c.id === st.c);
     if (sel && !shown.includes(sel)) shown = [...shown.slice(0, TOP - 1), sel];
     const btn = c => catBtn('data-c', c.id, catIcon(c, 'lg'), c.n, st.c === c.id && !st.l);
+    const selLux = cfg.lux.find(l => l.id === st.l);
+    if (!st.all && selLux) {
+      // Compra de uma peça: só a peça escolhida, para não trocar de categoria sem querer.
+      const lc = cfg.cats.find(x => x.id === selLux.c);
+      return `<div class="cgrid">${catBtn('data-l', selLux.id, bubble(selLux.n, luxSaved(selLux), 'lg'), selLux.n, true)}
+        <button type="button" class="cbtn" data-more="1">${bubble('Mudar', { i: 'dots', col: 13 }, 'lg')}<span>Mudar</span></button></div>
+        <p class="mut small">Compra planeada${lc ? ` · conta também em ${esc(lc.n)}` : ''}</p>`;
+    }
     if (!st.all) {
-      const selLux = cfg.lux.find(l => l.id === st.l);
-      return `<div class="cgrid">${shown.map(btn).join('')}${selLux ? catBtn('data-l', selLux.id, bubble(selLux.n, luxSaved(selLux), 'lg'), selLux.n, true) : ''}
+      return `<div class="cgrid">${shown.map(btn).join('')}
         <button type="button" class="cbtn" data-more="1">${bubble('Mais', { i: 'dots', col: 13 }, 'lg')}<span>Mais</span></button></div>`;
     }
     const alpha = [...cfg.cats].sort((a, b) => a.n.localeCompare(b.n, 'pt'));
+    const y = st.d.slice(0, 4), luxes = cfg.lux.filter(l => luxInYear(l, y) || l.id === st.l);
     return `<div class="cgrid">${alpha.map(btn).join('')}</div>`
-      + (cfg.lux.length ? `<p class="fl">Compras</p><div class="cgrid">${cfg.lux.map(l => catBtn('data-l', l.id, bubble(l.n, luxSaved(l), 'lg'), l.n, st.l === l.id)).join('')}</div>` : '');
+      + (luxes.length ? `<p class="fl">Compras</p><div class="cgrid">${luxes.map(l => catBtn('data-l', l.id, bubble(l.n, luxSaved(l), 'lg'), l.n, st.l === l.id)).join('')}</div>` : '');
   }
 
   function dates() {
@@ -158,7 +166,7 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
 
   // Registos rápidos: as despesas que repetes, gravadas com um toque.
   const quick = e ? [] : frequentEntries(all, today()).filter(q => cfg.cats.some(c => c.id === q.c) && cfg.accs.some(a => a.n === q.acc));
-  const quickRow = () => (st.tab === 'desp' && quick.length
+  const quickRow = () => (st.tab === 'desp' && !st.l && quick.length
     ? `<div class="qrow" role="group" aria-label="Registos rápidos">${quick.map((q, i) => {
       const c = cfg.cats.find(x => x.id === q.c);
       return `<button type="button" class="qchip" data-q="${i}">${catIcon(c, 'sm')}<span><b>${esc(q.t)}</b>${eur(q.v)}${q.k === 'card' ? ' · cartão' : ''}</span></button>`;

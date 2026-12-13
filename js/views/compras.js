@@ -5,7 +5,7 @@
 
 import { S, V, entries } from '../store.js';
 import { esc, eur, norm } from '../util.js';
-import { luxStatus, sortRecent } from '../calc.js';
+import { luxStatus, luxInYear, sortRecent } from '../calc.js';
 import { appbar, periodNav, progress, entryList, luxSaved } from '../ui.js';
 import { glyph, bubble } from '../icons.js';
 
@@ -30,7 +30,7 @@ function card(l, yr) {
 export function render() {
   const cfg = S.cfg, y = V.month.slice(0, 4), yr = entries().filter(e => e.d.startsWith(y));
   const sections = new Map();
-  for (const l of cfg.lux) {
+  for (const l of cfg.lux.filter(x => luxInYear(x, y))) {
     const g = l.g || NONE;
     if (!sections.has(g)) sections.set(g, []);
     sections.get(g).push(l);

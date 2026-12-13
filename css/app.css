@@ -56,7 +56,13 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
   min-height: 100dvh;
+  /* Como numa app: o texto não se seleciona com toque longo (nem abre a pesquisa do Chrome). */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
+/* Onde se escreve, continua a dar para selecionar, copiar e colar. */
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 main {
   max-width: 560px;
   margin: 0 auto;

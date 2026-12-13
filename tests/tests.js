@@ -276,6 +276,11 @@ test('parseBackup lê um ficheiro de plano com pagamentos, compras e metas', () 
   eq(p.reg.length, 1, 'pagamento sem nome ignorado');
   eq([p.lux.length, p.goals.length], [1, 1]);
 });
+test('compras: peça de um só ano não aparece nos outros', () => {
+  eq(C.luxInYear({ n: 'A' }, '2026'), true, 'sem ano: todos');
+  eq(C.luxInYear({ n: 'A', y: '2027' }, '2026'), false);
+  eq(C.luxInYear({ n: 'A', y: '2027' }, 2027), true);
+});
 test('compra ligada a uma categoria conta nela e no plano', () => {
   const cfg = { cats: [{ id: 'r', n: 'Vestuário' }, { id: 's', n: 'Super' }], lux: [{ id: 'L', n: 'Calças', c: 'r' }], reg: [],
     plan: { 2030: { c: { Vestuário: Array(12).fill(50), Roupa: Array(12).fill(0) }, g: {}, inc: Array(12).fill(0) } } };

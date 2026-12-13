@@ -23,7 +23,8 @@ function kindEntries(r) {
 /** Movimentos do período (e da conta escolhida) do tipo em vista. */
 export const homeEntries = () => kindEntries(range());
 
-export const groupKey = e => (e.k === 'rec' ? 'i:' + (e.ic || '') : e.l ? 'l:' + e.l : 'c:' + (e.c || ''));
+// Uma compra ligada a uma categoria aparece nessa categoria; as outras compras têm linha própria.
+export const groupKey = e => (e.k === 'rec' ? 'i:' + (e.ic || '') : e.c ? 'c:' + e.c : e.l ? 'l:' + e.l : 'c:');
 
 const PREV = { 'mês': m => 'que em ' + monthLong(addMonths(m, -1)), ano: m => 'que em ' + (+m.slice(0, 4) - 1), semana: () => 'que na semana anterior', dia: () => 'que no dia anterior', 'período': () => 'que no período anterior' };
 

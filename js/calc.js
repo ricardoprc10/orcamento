@@ -322,6 +322,9 @@ export function searchEntries(cfg, entries, query) {
 
 /* ---------- Luxos ---------- */
 
+/** A peça faz parte das compras deste ano? Sem ano (l.y), conta em todos. */
+export const luxInYear = (l, y) => !l.y || String(l.y) === String(y);
+
 export function luxStatus(l, yearEntries) {
   const bought = yearEntries.filter(e => e.l === l.id);
   const spent = sumV(bought), left = l.q - bought.length;

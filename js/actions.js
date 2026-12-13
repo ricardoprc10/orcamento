@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.18 · 13/12/2026';
+export const APP_VERSION = '3.19 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -71,11 +71,12 @@ export function importPlan(x) {
   }
   for (const l of x.lux) {
     const n = { n: l.n.trim(), q: Math.max(0, Math.round(Number(l.q) || 0)), b: Number(l.b) || 0, g: String(l.g || '').trim() };
-    const c = catId(l.cn);
-    const old = S.cfg.lux.find(o => norm(o.n) === norm(n.n) && (!o.g || norm(o.g) === norm(n.g)));
+    const c = catId(l.cn), y = /^\d{4}$/.test(String(l.y || '')) ? String(l.y) : '';
+    const old = S.cfg.lux.find(o => norm(o.n) === norm(n.n) && (!o.g || norm(o.g) === norm(n.g)) && (!o.y || !y || o.y === y));
     const it = old || { id: uid() };
     Object.assign(it, n);
     if (c) it.c = c;
+    if (y) it.y = y;
     if (!old) S.cfg.lux.push(it);
     if (c) for (const e of entries()) if (e.l === it.id) e.c = c;
   }
@@ -84,6 +85,13 @@ export function importPlan(x) {
     const old = S.cfg.goals.find(o => norm(o.n) === norm(n.n) || (n.src && o.src === n.src && o.d === n.d));
     if (old) Object.assign(old, n); else S.cfg.goals.push({ id: uid(), s: 0, ...n });
   }
+}
+
+/** Anos que se podem escolher para uma peça das Compras: o ano em vista, os vizinhos e o da peça. */
+function luxYears(l) {
+  const y = +V.month.slice(0, 4), ys = new Set([y - 1, y, y + 1, +thisMonth().slice(0, 4)]);
+  if (l && l.y) ys.add(+l.y);
+  return [['', 'Todos os anos'], ...[...ys].sort().map(v => [String(v), 'Só em ' + v])];
 }
 
 /** Categoria sugerida para uma peça nova: a das outras peças da mesma secção. */
@@ -723,6 +731,7 @@ export const ACTIONS = {
       fields: [
         { k: 'n', l: 'Nome', v: l ? l.n : '', ph: 'Ex.: Calçado', autofocus: !l },
         { k: 'g', l: 'Secção', v: l ? l.g || '' : V.luxSec || '', ph: 'Ex.: Roupa, calçado e acessórios', list: sections },
+        { k: 'y', l: 'Ano', type: 'select', o: luxYears(l), v: l ? l.y || '' : V.month.slice(0, 4) },
         { k: 'c', l: 'Conta também na categoria', type: 'select', o: [['', 'Nenhuma'], ...catOpts()], v: l ? l.c || '' : luxCatGuess(l ? l.g : V.luxSec) },
         { k: 'q', l: 'Quantos por ano', type: 'int', v: l ? l.q : 1 },
         { k: 'b', l: 'Orçamento anual (€)', type: 'money', v: l && l.b ? moneyInput(l.b) : '', ph: 'Sem orçamento' },
@@ -740,6 +749,7 @@ export const ACTIONS = {
         const it = l || { id: uid() };
         Object.assign(it, { n: name, q, b, g });
         if (c) it.c = c; else delete it.c;
+        if (/^\d{4}$/.test(r.y)) it.y = r.y; else delete it.y;
         if (!l) S.cfg.lux.push(it);
         // As compras já feitas desta peça passam a contar na categoria escolhida.
         for (const e of entries()) if (e.l === it.id) { if (c) e.c = c; else delete e.c; }
