@@ -71,6 +71,14 @@ export function dailyAllowance(cfg, months, available, todayIso) {
 /* ---------- Cartão de crédito ---------- */
 
 /** Compras com cartão ainda não pagas (compras − faturas pagas). */
+/** Limite do cartão: quanto está gasto e quanto ainda podes usar (null se não houver limite). */
+export function cardRoom(cfg, entries) {
+  const lim = Number(cfg.cardLim) || 0;
+  if (lim <= 0) return null;
+  const used = Math.max(0, cardDebt(entries));
+  return { lim, used, free: lim - used, pct: Math.min(100, (used / lim) * 100) };
+}
+
 export const cardDebt = entries =>
   round2(sumV(entries.filter(e => e.k === 'card')) - sumV(entries.filter(e => e.k === 'fat')));
 

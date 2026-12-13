@@ -70,6 +70,11 @@ test('saldos: cartão não mexe no saldo, fatura sim, transferência move', () =
   eq(b.Fundo.value, 590, 'Fundo valor atual');
 });
 test('dívida do cartão = compras − faturas', () => eq(C.cardDebt(E), 60));
+test('limite do cartão: disponível = limite − por pagar', () => {
+  eq(C.cardRoom({}, E), null, 'sem limite');
+  eq(C.cardRoom({ cardLim: 200 }, E), { lim: 200, used: 60, free: 140, pct: 30 });
+  eq(C.cardRoom({ cardLim: 50 }, E).free, -10, 'ultrapassado');
+});
 test('gasto por categoria ignora receitas, transferências e faturas', () => {
   const s = C.spentByCat(E);
   eq(s.c1, 20, 'Comida'); eq(s.c2, 30, 'Carro'); eq(Object.keys(s).length, 2, 'n.º');

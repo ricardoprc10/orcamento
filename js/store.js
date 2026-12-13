@@ -15,6 +15,7 @@
 //     goals: [{ id, n, t: alvo, s: já juntaste }]    metas de poupança
 //     plan:  { "2027": { c: {categoria: [12 valores]}, g: {categoria: grupo}, inc: [12] } }
 //     bk:    "2026-12-13"                            data da última cópia de segurança
+//     cardLim: 3000                                  limite do cartão de crédito (sem campo = sem limite)
 //   },
 //   months: { "2026-12": [movimento, ...] }
 // }

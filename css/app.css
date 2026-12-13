@@ -226,6 +226,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .hero .big { display: block; font-size: clamp(2.2rem, 11vw, 2.9rem); font-weight: 700; line-height: 1.1; margin: 4px 0 10px; }
 .hrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: #ffffffd9; font-size: .9rem; }
 .hero .pri { background: #fff; color: #3a1238; }
+/* Limite do cartão */
+.climit { margin: -2px 0 14px; }
+.hero .bar { background: #ffffff2e; margin: 0 0 8px; }
+.hero .bar i { background: #fff; }
+.hero .bar.warn i { background: #FFB547; }
+.hero .bar.over i { background: #ff8080; }
+.hero .lim { color: #ffffffd9; font-size: .86rem; font-weight: 700; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff66; }
+.hero .lim.solo { display: block; margin: -4px 0 12px; }
 /* Saldo no Início */
 .hero.bal { padding: 12px 18px 18px; }
 .hero.bal .home-h { margin: 0; }
@@ -491,7 +499,10 @@ dialog .box.list .item:active { background: var(--s3); }
 .erow .sel { flex: 1; min-width: 0; }
 .erow.two .sel select { padding: 11px 10px; font-size: 16px; }
 .sel .fl { margin: 6px 2px 7px; }
-.card-note b { display: block; padding: 12px 2px; }
+.card-note b { display: block; padding: 12px 2px 0; }
+.card-note b:only-of-type { padding-bottom: 12px; }
+.cfree { display: block; padding: 2px 2px 8px; font-size: .78rem; font-weight: 700; color: var(--mut); }
+.cfree.warn { color: var(--warn); }
 .dchips { display: flex; gap: 8px; margin: 18px 0 10px; }
 .chip {
   position: relative; flex: 1; flex-direction: column; gap: 0; min-height: 56px; padding: 6px 4px;

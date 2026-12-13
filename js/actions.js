@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.8 · 13/12/2026';
+export const APP_VERSION = '3.9 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -345,6 +345,20 @@ export const ACTIONS = {
         if (a.error) return a.error;
         if (!r.d) return 'Escolhe a data.';
         add({ id: uid(), d: r.d, t: 'Pagamento do cartão', v: a.v, k: 'fat', acc: r.acc });
+      },
+    });
+  },
+
+  /** Limite do cartão (vazio = sem limite). */
+  cardLimit() {
+    sheet({
+      title: 'Limite do cartão', icon: bubble('c', { i: 'card', col: 12 }),
+      fields: [{ k: 'v', l: 'Limite (€)', type: 'money', v: S.cfg.cardLim ? moneyInput(S.cfg.cardLim) : '', ph: 'Sem limite', autofocus: true }],
+      onSubmit(r) {
+        if (!String(r.v || '').trim()) { withUndo('Limite removido', () => { delete S.cfg.cardLim; }); return; }
+        const a = amount(r.v);
+        if (a.error) return a.error;
+        withUndo('Limite guardado', () => { S.cfg.cardLim = a.v; });
       },
     });
   },

@@ -2,11 +2,19 @@
 
 import { S, V, entries, addEntry, replaceEntry, removeEntry, snapshot, restoreSnapshot, rerender } from './store.js';
 import { esc, eur, uid, today, addDays, fmtDate, parseMoney, moneyInput } from './util.js';
-import { usage, balances, lastOfCat, frequentEntries } from './calc.js';
+import { usage, balances, lastOfCat, frequentEntries, cardRoom } from './calc.js';
 import { sheet, toast, withUndo, catIcon, incIcon, luxSaved } from './ui.js';
 import { glyph, bubble } from './icons.js';
 
 const TOP = 7; // categorias mostradas antes de "Mais"
+
+/** Quanto ainda podes usar no cartão (só se tiver limite). */
+function cardFree() {
+  const r = cardRoom(S.cfg, entries());
+  if (!r) return '';
+  return r.free < -0.004 ? `<small class="cfree neg">Limite ultrapassado em ${eur(-r.free)}</small>`
+    : `<small class="cfree${r.pct >= 80 ? ' warn' : ''}">Disponível ${eur(r.free)}</small>`;
+}
 
 /** Conta usada na despesa mais recente (para vir já escolhida). */
 function lastAccount(all, accs) {
@@ -96,7 +104,7 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '' } = {})
       ? `<div class="seg mini" role="group" aria-label="Pago com">${[['conta', 'Conta'], ['card', 'Cartão']].map(([v, l]) =>
         `<button type="button" data-pay="${v}" aria-pressed="${st.pay === v}">${l}</button>`).join('')}</div>` : '';
     const accSel = st.tab === 'desp' && st.pay === 'card'
-      ? '<div class="sel card-note"><span class="fl">Conta</span><b class="cc">Cartão de crédito</b></div>'
+      ? `<div class="sel card-note"><span class="fl">Conta</span><b class="cc">Cartão de crédito</b>${cardFree()}</div>`
       : `<label class="sel"><span class="fl">Conta</span><select id="e_acc">${accOptions(st.acc)}</select></label>`;
     return `<div class="erow">${accSel}${pay}</div><p class="fl">Categoria</p>${grid()}${dates()}`;
   }

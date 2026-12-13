@@ -2,7 +2,7 @@
 
 import { S, entries, storedSize } from '../store.js';
 import { eur, fmtDate, thisMonth, today } from '../util.js';
-import { cardDebt, luxStatus, regState } from '../calc.js';
+import { cardDebt, cardRoom, luxStatus, regState } from '../calc.js';
 import { appbar } from '../ui.js';
 import { glyph, bubble } from '../icons.js';
 import { themePref } from '../ui.js';
@@ -13,7 +13,7 @@ export function render() {
   const cfg = S.cfg, all = entries(), y = thisMonth().slice(0, 4);
   const yr = all.filter(e => e.d.startsWith(y));
   const left = cfg.lux.reduce((s, l) => s + Math.max(0, luxStatus(l, yr).left), 0);
-  const debt = cardDebt(all);
+  const debt = cardDebt(all), room = cardRoom(cfg, all);
   const due = regState(cfg, S.months, today()).filter(x => !x.paid).length;
   const limits = cfg.cats.filter(c => c.m || c.a).length;
 
@@ -26,7 +26,7 @@ export function render() {
   return appbar('Mais')
     + `<div class="tiles">
       ${tile('compras', 'bag', 11, 'Compras', `${left} por comprar em ${y}`)}
-      ${tile('cartao', 'card', 12, 'Cartão', debt > 0.004 ? `${eur(debt)} por pagar` : debt < -0.004 ? `${eur(-debt)} a teu favor` : 'Nada por pagar')}
+      ${tile('cartao', 'card', 12, 'Cartão', room ? (room.free < -0.004 ? 'Limite ultrapassado' : `${eur(room.free)} disponível`) : debt > 0.004 ? `${eur(debt)} por pagar` : debt < -0.004 ? `${eur(-debt)} a teu favor` : 'Nada por pagar')}
       ${tile('orcamentos', 'pie', 2, 'Orçamentos', `${limits} limites`)}
       ${tile('graficos', 'bars', 8, 'Evolução', 'Mês a mês e património')}
       ${tile('ano', 'star', 3, 'Resumo do ano', `O teu ${y}`)}
