@@ -1,10 +1,10 @@
 // actions.js — o que acontece quando tocas num botão.
 // No HTML, um botão com data-a="quick" data-v="c3" chama ACTIONS.quick('c3').
 
-import { S, V, entries, save, rerender, addEntry, removeEntry, findEntry, replaceAll, backupJSON, parseBackup, fixPlan, writePref } from './store.js';
+import { S, V, entries, save, rerender, addEntry, removeEntry, findEntry, replaceAll, backupJSON, parseBackup, fixPlan, writePref, snapshot, restoreSnapshot } from './store.js';
 import { sheet, confirmSheet, toast, withUndo, KEEP, setTheme, entryList, catIcon, incIcon, catSaved, incSaved, luxSaved } from './ui.js';
 import { $, esc, eur, uid, today, thisMonth, addDays, addMonths, daysInMonth, parseMoney, moneyInput, fmtDate, monthLong, download, norm, round2, sumV } from './util.js';
-import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense } from './calc.js';
+import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc } from './calc.js';
 import { go, back } from './router.js';
 import { entrySheet } from './entry.js';
 import { glyph, bubble, COLORS, ICON_KEYS, lookFor, accLook, invType, invProvider } from './icons.js';
@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.11 · 13/12/2026';
+export const APP_VERSION = '3.12 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -244,6 +244,27 @@ function editFat(e) {
   });
 }
 
+/** Edição de um ajuste de saldo (sobe ou desce o saldo de uma conta, sem ser despesa nem receita). */
+function editAdj(e) {
+  sheet({
+    title: 'Ajuste de saldo', icon: bubble('a', { i: 'wallet', col: 13 }),
+    fields: [
+      { k: 'sg', l: 'O saldo', type: 'segment', o: [['+', 'Subiu'], ['-', 'Desceu']], v: e.sg === '-' ? '-' : '+' },
+      { k: 'v', l: 'Valor (€)', type: 'money', v: moneyInput(e.v) },
+      { k: 'acc', l: 'Conta', type: 'select', o: accOpts(), v: e.acc },
+      { k: 'd', l: 'Data', type: 'date', v: e.d },
+      { k: 't', l: 'Descrição', v: e.t },
+    ],
+    buttons: [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Ajuste apagado', () => removeEntry(e.id)); } }],
+    onSubmit(r) {
+      const a = amount(r.v);
+      if (a.error) return a.error;
+      if (!r.d) return 'Escolhe a data.';
+      withUndo('Alterações guardadas', () => { removeEntry(e.id); V.month = addEntry({ ...e, v: a.v, sg: r.sg, acc: r.acc, d: r.d, t: r.t.trim() || 'Ajuste de saldo' }); });
+    },
+  });
+}
+
 /* ---------- Ações ---------- */
 
 export const ACTIONS = {
@@ -322,11 +343,13 @@ export const ACTIONS = {
   new: () => entrySheet(),
   quick: id => entrySheet({ cat: id }),
   buy: id => entrySheet({ lux: id }),
+  /** Nova peça já dentro de uma secção das Compras. */
+  luxin(sec) { V.luxSec = sec; ACTIONS.lux(''); V.luxSec = ''; },
   tr: () => entrySheet({ kind: 'tr' }),
   edit(id) {
     const e = findEntry(id);
     if (!e) return;
-    if (e.k === 'fat') editFat(e); else entrySheet({ e });
+    if (e.k === 'fat') editFat(e); else if (e.k === 'aj') editAdj(e); else entrySheet({ e });
   },
 
   /** Pagar a fatura do cartão: tira do saldo, mas não é despesa (as compras já contaram). */
@@ -367,25 +390,39 @@ export const ACTIONS = {
   acc(n) {
     const a = S.cfg.accs.find(x => x.n === n);
     if (a && a.inv) return ACTIONS.inv(n);
+    const now = a ? balNow(a.n) : 0;
     sheet({
       title: a ? a.n : 'Nova conta', icon: a ? bubble(a.n, accLook(a)) : '',
       fields: [
         { k: 'n', l: 'Nome', v: a ? a.n : '', autofocus: !a },
-        { k: 'v', l: 'Saldo atual (€)', type: 'money', v: a ? moneyInput(balNow(a.n)) : '' },
+        { k: 'v', l: 'Saldo atual (€)', type: 'money', v: a ? moneyInput(now) : '' },
+        ...(a ? [{ k: 'how', l: 'Se mudares o saldo', type: 'segment', o: [['aj', 'Registar ajuste'], ['base', 'Corrigir sem registo']], v: 'aj',
+          show: r => { const v = parseMoney(r.v); return !Number.isNaN(v) && Math.abs(v - now) > 0.004; } }] : []),
       ],
-      buttons: a && S.cfg.accs.length > 1 ? [{ label: 'Apagar', cls: 'danger', onClick: () => deleteAccount(a) }] : [],
+      after: a ? `<p class="mut small">Com «Registar ajuste», a diferença fica nos movimentos como «Ajuste de saldo» (não conta como despesa nem receita).</p>` : '',
+      buttons: a ? [
+        ...(S.cfg.accs.length > 1 ? [{ label: 'Apagar', cls: 'danger', onClick: () => deleteAccount(a) }] : []),
+        ...(S.cfg.accs.length > 1 ? [{ label: 'Transferir', onClick: () => { entrySheet({ kind: 'tr', acc: a.n }); return KEEP; } }] : []),
+      ] : [],
       onSubmit(r) {
         const name = r.n.trim();
         if (!name) return 'Escreve o nome da conta.';
         if (S.cfg.accs.some(x => x !== a && norm(x.n) === norm(name))) return 'Já existe uma conta com esse nome.';
         const v = parseMoney(r.v);
         if (Number.isNaN(v)) return 'Escreve o saldo atual (pode ser 0).';
+        const before = snapshot();
         const x = a || { n: name, s: 0 };
         if (a && a.n !== name) renameAccount(a.n, name);
         x.n = name;
         if (!a) S.cfg.accs.push(x);
-        x.s = round2(v - (accountNets(S.cfg, entries())[x.n] || 0));
+        const diff = round2(v - (a ? now : 0));
+        if (a && r.how === 'aj' && Math.abs(diff) > 0.004) {
+          addEntry({ id: uid(), d: today(), t: 'Ajuste de saldo', v: Math.abs(diff), k: 'aj', sg: diff < 0 ? '-' : '+', acc: name });
+        } else {
+          x.s = round2(v - (accountNets(S.cfg, entries())[x.n] || 0));
+        }
         save();
+        toast(a ? 'Conta atualizada' : 'Conta criada', { label: 'Anular', fn: () => { restoreSnapshot(before); rerender(); toast('Anulado'); } });
       },
     });
   },
@@ -587,10 +624,12 @@ export const ACTIONS = {
   /* Compras planeadas (antigos "luxos") */
   lux(id) {
     const l = S.cfg.lux.find(x => x.id === id);
+    const sections = [...new Set(S.cfg.lux.map(x => x.g).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
     sheet({
       title: l ? l.n : 'Nova compra planeada', icon: l ? bubble(l.n, { i: l.i || 'bag', col: l.col ?? 11 }) : '',
       fields: [
-        { k: 'n', l: 'Nome', v: l ? l.n : '', ph: 'Ex.: Sapatilhas', autofocus: !l },
+        { k: 'n', l: 'Nome', v: l ? l.n : '', ph: 'Ex.: Calçado', autofocus: !l },
+        { k: 'g', l: 'Secção', v: l ? l.g || '' : V.luxSec || '', ph: 'Ex.: Roupa, calçado e acessórios', list: sections },
         { k: 'q', l: 'Quantos por ano', type: 'int', v: l ? l.q : 1 },
         { k: 'b', l: 'Orçamento anual (€)', type: 'money', v: l && l.b ? moneyInput(l.b) : '', ph: 'Sem orçamento' },
       ],
@@ -602,8 +641,9 @@ export const ACTIONS = {
         if (!Number.isFinite(q) || q < 0 || q > 50) return '«Quantos por ano» tem de ser de 0 a 50.';
         const b = r.b.trim() ? parseMoney(r.b) : 0;
         if (Number.isNaN(b) || b < 0) return 'Orçamento inválido.';
-        if (l) Object.assign(l, { n: name, q, b });
-        else S.cfg.lux.push({ id: uid(), n: name, q, b });
+        const g = r.g.trim();
+        if (l) Object.assign(l, { n: name, q, b, g });
+        else S.cfg.lux.push({ id: uid(), n: name, q, b, g });
         save();
       },
     });
@@ -670,12 +710,22 @@ export const ACTIONS = {
   /* Metas de poupança */
   goal(id) {
     const x = S.cfg.goals.find(g => g.id === id);
+    const y = thisMonth().slice(0, 4), ny = String(+y + 1);
+    const SRC = [
+      ['', 'Vou juntando à mão'],
+      ['all', 'Todo o dinheiro (disponível + investimentos)'],
+      ['cash', 'Dinheiro disponível (sem investimentos)'],
+      { group: 'Saldo de uma conta', items: S.cfg.accs.map(a => ['acc:' + a.n, a.n]) },
+      { group: 'Poupança do ano (receitas − despesas)', items: [[`year:${y}`, `Poupança de ${y}`], [`year:${ny}`, `Poupança de ${ny}`]] },
+    ];
     sheet({
       title: x ? x.n : 'Nova meta',
       fields: [
         { k: 'n', l: 'Nome', v: x ? x.n : '', ph: 'Ex.: Férias', autofocus: !x },
         { k: 't', l: 'Valor a atingir (€)', type: 'money', v: x ? moneyInput(x.t) : '' },
-        { k: 's', l: 'Já juntaste (€)', type: 'money', v: x ? moneyInput(x.s) : '0' },
+        { k: 'src', l: 'Como conta o que já tens', type: 'select', o: SRC, v: x ? x.src || '' : '' },
+        { k: 's', l: 'Já juntaste (€)', type: 'money', v: x ? moneyInput(x.s || 0) : '0', show: r => !r.src },
+        { k: 'd', l: 'Prazo (opcional)', type: 'date', v: x ? x.d || '' : '' },
       ],
       buttons: x ? [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Meta apagada', () => { S.cfg.goals = S.cfg.goals.filter(g => g !== x); }); } }] : [],
       onSubmit(r) {
@@ -683,9 +733,9 @@ export const ACTIONS = {
         if (!name) return 'Escreve o nome.';
         const t = amount(r.t);
         if (t.error) return t.error;
-        const s = r.s.trim() ? parseMoney(r.s) : 0;
+        const s = !r.src && r.s.trim() ? parseMoney(r.s) : (x && x.s) || 0;
         if (Number.isNaN(s) || s < 0) return '«Já juntaste» tem de ser um valor válido.';
-        const n = { id: x ? x.id : uid(), n: name, t: t.v, s };
+        const n = { id: x ? x.id : uid(), n: name, t: t.v, s, src: r.src, d: r.d || '' };
         if (x) Object.assign(x, n); else S.cfg.goals.push(n);
         save();
       },
@@ -727,20 +777,45 @@ export const ACTIONS = {
     const free = S.cfg.cats.filter(c => !p.c[c.n]).sort(byName);
     if (!name && !free.length) { toast('Todas as categorias já estão no plano.'); return; }
     const c = name && S.cfg.cats.find(x => x.n === name);
+    const vals = name && p.c[name] ? p.c[name] : Array(12).fill(0);
+    const groups = [...new Set(Object.values(p.g))].sort();
+    // Os 12 meses à vista, todos alteráveis; "Igual em todos" copia um valor para o ano inteiro.
+    const grid = `<p class="fl">Valor previsto em cada mês (€)</p>
+      <div class="mgrid">${vals.map((v, i) => `<label class="${i === mi ? 'cur' : ''}"><span>${esc(monthLong(`${y}-${String(i + 1).padStart(2, '0')}`).slice(0, 3))}</span>
+        <input id="pm_${i}" inputmode="decimal" autocomplete="off" value="${v ? esc(moneyInput(v)) : ''}" placeholder="0"></label>`).join('')}</div>
+      <div class="mgrid-tot"><span class="mut">Total do ano</span><b id="pm_tot"></b></div>
+      <div class="fillrow"><input id="pm_all" inputmode="decimal" autocomplete="off" placeholder="Valor"><button type="button" id="pm_fill">Igual em todos os meses</button></div>`;
     sheet({
       title: name || 'Orçamentar categoria', icon: name ? (c ? catIcon(c) : bubble(name)) : '',
       fields: [
         ...(name ? [] : [{ k: 'n', l: 'Categoria', type: 'select', o: free.map(x => [x.n, x.n]) }]),
-        { k: 'v', l: `Valor para ${monthLong(V.month)} (€)`, type: 'money', v: name && p.c[name] ? moneyInput(p.c[name][mi]) : '', autofocus: true },
-        { k: 'w', l: 'Aplicar a', type: 'select', o: APPLY, v: '1' },
-        { k: 'g', l: 'Grupo (opcional)', v: name ? p.g[name] || '' : '', ph: 'Ex.: Carro' },
+        { k: 'g', l: 'Grupo (opcional)', v: name ? p.g[name] || '' : '', ph: 'Ex.: Carro', list: groups },
       ],
+      after: grid,
+      buttons: name ? [{ label: 'Tirar do plano', cls: 'danger', onClick() { withUndo(`${name} saiu do plano`, () => { delete p.c[name]; delete p.g[name]; }); } }] : [],
+      mount(form) {
+        const ins = Array.from({ length: 12 }, (_, i) => form.querySelector('#pm_' + i));
+        const tot = () => { form.querySelector('#pm_tot').textContent = eur(ins.reduce((s, x) => s + (parseMoney(x.value) || 0), 0)); };
+        form.addEventListener('input', tot);
+        form.querySelector('#pm_fill').onclick = () => {
+          const v = parseMoney(form.querySelector('#pm_all').value);
+          if (Number.isNaN(v) || v < 0) return;
+          ins.forEach(x => { x.value = v ? moneyInput(v) : ''; });
+          tot();
+        };
+        tot();
+      },
       onSubmit(r) {
         const k = name || r.n;
         if (!k) return 'Escolhe a categoria.';
-        const v = r.v.trim() ? parseMoney(r.v) : NaN;
-        if (Number.isNaN(v) || v < 0) return 'Escreve um valor (pode ser 0).';
-        applyMonths(p.c[k] || (p.c[k] = Array(12).fill(0)), mi, r.w, v);
+        const out = [];
+        for (let i = 0; i < 12; i++) {
+          const s = document.getElementById('pm_' + i).value.trim();
+          const v = s ? parseMoney(s) : 0;
+          if (Number.isNaN(v) || v < 0) return `O valor de ${monthLong(`${y}-${String(i + 1).padStart(2, '0')}`)} não é válido.`;
+          out.push(round2(v));
+        }
+        p.c[k] = out;
         if (r.g.trim()) p.g[k] = r.g.trim(); else delete p.g[k];
         save();
       },
@@ -750,6 +825,7 @@ export const ACTIONS = {
   planinc() {
     const y = V.month.slice(0, 4), mi = +V.month.slice(5, 7) - 1, p = S.cfg.plan[y];
     if (!p) return;
+    if (p.rend && p.rend.length) { go('rendimentos'); return; }
     sheet({
       title: `Receita prevista · ${monthLong(V.month)}`,
       fields: [
@@ -760,6 +836,80 @@ export const ACTIONS = {
         const v = r.v.trim() ? parseMoney(r.v) : 0;
         if (Number.isNaN(v) || v < 0) return 'Escreve um valor válido.';
         applyMonths(p.inc, mi, r.w, v);
+        save();
+      },
+    });
+  },
+
+  /* Rendimentos previstos (linhas que fazem a receita prevista do plano) */
+  rendimentos() { go('rendimentos'); },
+  inccats() { V.catTab = 'rec'; go('categorias'); },
+
+  rendtpl() {
+    const y = V.month.slice(0, 4);
+    const cats = incList(), ic = n => (cats.includes(n) ? n : '');
+    withUndo('Rendimentos criados: escreve os valores', () => {
+      const p = S.cfg.plan[y] || (S.cfg.plan[y] = fixPlan({}));
+      p.rend = [
+        { id: uid(), n: 'Salário', v: 0, m: [], ic: ic('Salário') },
+        { id: uid(), n: 'Subsídio de férias', v: 0, m: [7], ic: ic('Salário') },
+        { id: uid(), n: 'Subsídio de Natal', v: 0, m: [11], ic: ic('Salário') },
+        { id: uid(), n: 'Reembolso de IRS', v: 0, m: [6], ic: ic('Reembolso IRS') || ic('Reembolsos') },
+        { id: uid(), n: 'Bónus', v: 0, m: [3], ic: ic('Bónus') },
+      ];
+      p.inc = rendInc(p.rend);
+    });
+  },
+
+  rend(id) {
+    const y = V.month.slice(0, 4), p = S.cfg.plan[y];
+    const r = p && p.rend ? p.rend.find(x => x.id === id) : null;
+    const chosen = new Set(r ? r.m : []);
+    const cats = incList();
+    const NEW = '\u0001nova';
+    const chips = `<div class="mchips" id="mchips">${Array.from({ length: 12 }, (_, i) =>
+      `<button type="button" class="chip" data-mm="${i + 1}" aria-pressed="${chosen.has(i + 1)}"><b>${esc(monthLong(`${y}-${String(i + 1).padStart(2, '0')}`).slice(0, 3))}</b></button>`).join('')}</div>`;
+    sheet({
+      title: r ? r.n : 'Novo rendimento', icon: r ? incIcon(r.ic || r.n) : '',
+      fields: [
+        { k: 'n', l: 'Nome', v: r ? r.n : '', ph: 'Ex.: Salário', autofocus: !r },
+        { k: 'v', l: 'Valor (€)', type: 'money', v: r && r.v ? moneyInput(r.v) : '', ph: 'Por saber' },
+        { k: 'w', l: 'Quando', type: 'segment', o: [['all', 'Todos os meses'], ['some', 'Só nalguns meses']], v: r && r.m.length ? 'some' : 'all' },
+        { k: 'ic', l: 'Categoria de receita', type: 'select', o: [['', 'Nenhuma'], ...cats.map(n => [n, n]), [NEW, '+ Criar categoria com este nome']], v: r ? r.ic || '' : '' },
+      ],
+      after: chips,
+      buttons: r ? [{ label: 'Apagar', cls: 'danger', onClick() {
+        withUndo('Rendimento apagado', () => { p.rend = p.rend.filter(x => x !== r); p.inc = rendInc(p.rend); });
+      } }] : [],
+      mount(form) {
+        const box = form.querySelector('#mchips'), seg = () => form.querySelector('input[name="f_w"]:checked').value;
+        form.querySelector('[data-f="w"]').after(box);
+        const sync = () => { box.hidden = seg() !== 'some'; };
+        form.addEventListener('change', sync);
+        box.addEventListener('click', ev => {
+          const b = ev.target.closest('[data-mm]');
+          if (!b) return;
+          const m = +b.dataset.mm;
+          if (chosen.has(m)) chosen.delete(m); else chosen.add(m);
+          b.setAttribute('aria-pressed', String(chosen.has(m)));
+        });
+        sync();
+      },
+      onSubmit(f) {
+        const name = f.n.trim();
+        if (!name) return 'Escreve o nome.';
+        const v = f.v.trim() ? parseMoney(f.v) : 0;
+        if (Number.isNaN(v) || v < 0) return 'Escreve um valor válido (ou deixa vazio se ainda não souberes).';
+        const m = f.w === 'some' ? [...chosen].sort((a, b) => a - b) : [];
+        if (f.w === 'some' && !m.length) return 'Escolhe pelo menos um mês.';
+        let ic = f.ic;
+        if (ic === NEW) { ic = name; if (!S.cfg.inc.includes(name)) S.cfg.inc.push(name); }
+        const plan = S.cfg.plan[y] || (S.cfg.plan[y] = fixPlan({}));
+        if (!plan.rend) plan.rend = [];
+        const line = { id: r ? r.id : uid(), n: name, v, m, ic };
+        const i = plan.rend.findIndex(x => x.id === line.id);
+        if (i >= 0) plan.rend[i] = line; else plan.rend.push(line);
+        plan.inc = rendInc(plan.rend);
         save();
       },
     });
@@ -776,7 +926,7 @@ export const ACTIONS = {
     withUndo('Plano preenchido com as médias', () => {
       const p = S.cfg.plan[y], avg = planAverages(S.cfg, entries(), +y);
       new Set([...Object.keys(p.c), ...Object.keys(avg.cats)]).forEach(n => { p.c[n] = Array(12).fill(Math.round((avg.cats[n] || 0) / avg.months)); });
-      p.inc = Array(12).fill(Math.round(avg.inc / avg.months));
+      if (!(p.rend && p.rend.length)) p.inc = Array(12).fill(Math.round(avg.inc / avg.months));
     });
   },
 

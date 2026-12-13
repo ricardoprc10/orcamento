@@ -34,6 +34,7 @@ export function render() {
       ${tile('categorias', 'grid', 10, 'Categorias', `${cfg.cats.length} despesas · ${cfg.inc.length} receitas`)}
       ${tile('regulares', 'repeat', 0, 'Pagamentos', due ? `${due} por pagar` : `${cfg.reg.length} regulares`)}
       ${tile('metas', 'target', 6, 'Metas', `${cfg.goals.length} metas`)}
+      ${tile('rendimentos', 'wallet', 4, 'Rendimentos', `Previstos em ${y}`)}
     </div>
     <h2>Dados</h2>
     <div class="box list">

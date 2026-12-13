@@ -8,12 +8,14 @@
 //     accs:  [{ n: nome, s: saldo base, inv: é investimento?, val, base, vd,
 //               g: onde está (ex.: "Revolut"), t: robo|acoes|fundos|outro, hist: [{d, v}] }],
 //     cats:  [{ id, n: nome, m: limite mensal, a: limite anual, i: ícone, col: cor }],
-//     lux:   [{ id, n: nome, q: quantos por ano, b: orçamento anual }]   (secção "Compras")
+//     lux:   [{ id, n: nome, q: quantos por ano, b: orçamento anual, g: secção }]   (secção "Compras")
 //     inc:   ["Salário", ...]                       categorias de receitas
 //     incLook: { "Salário": { i, col } }            ícone e cor das receitas
 //     reg:   [{ id, n, v, day, c, acc, skip }]       pagamentos regulares
-//     goals: [{ id, n, t: alvo, s: já juntaste }]    metas de poupança
-//     plan:  { "2027": { c: {categoria: [12 valores]}, g: {categoria: grupo}, inc: [12] } }
+//     goals: [{ id, n, t: alvo, s: já juntaste, d: prazo, src: '' | 'cash' | 'all' | 'acc:Nome' | 'year:2027' }]
+//     plan:  { "2027": { c: {categoria: [12 valores]}, g: {categoria: grupo}, inc: [12],
+//                        rend: [{ id, n, v, m: [meses 1–12] (vazio = todos), ic: categoria de receita }] } }
+//            Com linhas em "rend", a receita prevista (inc) é calculada a partir delas.
 //     bk:    "2026-12-13"                            data da última cópia de segurança
 //     cardLim: 3000                                  limite do cartão de crédito (sem campo = sem limite)
 //   },
@@ -82,6 +84,8 @@ export function fixPlan(p) {
   if (!isObj(p.g)) p.g = {};
   if (!Array.isArray(p.inc) || p.inc.length !== 12) p.inc = Array.from({ length: 12 }, (_, i) => Number((p.inc || [])[i]) || 0);
   for (const n of Object.keys(p.c)) if (!Array.isArray(p.c[n]) || p.c[n].length !== 12) p.c[n] = Array.from({ length: 12 }, (_, i) => Number((p.c[n] || [])[i]) || 0);
+  if (p.rend !== undefined && !Array.isArray(p.rend)) delete p.rend;
+  if (p.rend) p.rend = p.rend.filter(r => isObj(r) && typeof r.n === 'string').map(r => ({ ...r, v: Number(r.v) || 0, m: Array.isArray(r.m) ? r.m.map(Number) : [] }));
   return p;
 }
 
@@ -95,6 +99,7 @@ export function normalize(data) {
   if (!Array.isArray(cfg.inc)) cfg.inc = ['Salário', 'Reembolsos', 'Outros'];
   if (!Array.isArray(cfg.reg)) cfg.reg = [];
   if (!Array.isArray(cfg.goals)) cfg.goals = [];
+  cfg.goals = cfg.goals.filter(isObj);
   if (!isObj(cfg.plan)) cfg.plan = {};
   if (!isObj(cfg.incLook)) cfg.incLook = {};
   for (const a of cfg.accs) {

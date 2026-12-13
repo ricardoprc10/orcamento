@@ -70,6 +70,41 @@ test('saldos: cartão não mexe no saldo, fatura sim, transferência move', () =
   eq(b.Fundo.value, 590, 'Fundo valor atual');
 });
 test('dívida do cartão = compras − faturas', () => eq(C.cardDebt(E), 60));
+test('ajuste de saldo mexe no saldo mas não é despesa nem receita', () => {
+  const adj = [...E, { d: '2026-12-06', v: 5, t: 'Ajuste de saldo', k: 'aj', sg: '-', acc: 'Banco' }, { d: '2026-12-07', v: 2, t: 'Ajuste de saldo', k: 'aj', sg: '+', acc: 'Banco' }];
+  eq(C.balanceOf(cfg, adj, 'Banco'), 17, 'Banco 20 − 5 + 2');
+  eq(C.isExpense(adj[adj.length - 1]), false, 'não é despesa');
+  eq(C.series(adj, ['2026-12'])[0], C.series(E, ['2026-12'])[0], 'gráficos iguais');
+});
+test('rendimentos previstos: linhas → receita de cada mês', () => {
+  const rend = [{ n: 'Salário', v: 1350, m: [] }, { n: 'Subsídio de férias', v: 1000, m: [7] }, { n: 'Subsídio de Natal', v: 1000, m: [11] }, { n: 'IRS', v: 1000, m: [6] }, { n: 'Bónus', v: 0, m: [3] }];
+  const inc = C.rendInc(rend);
+  eq(inc[0], 1350, 'janeiro');
+  eq(inc[5], 2350, 'junho com IRS');
+  eq(inc[6], 2350, 'julho com férias');
+  eq(inc[10], 2350, 'novembro com Natal');
+  eq(inc.reduce((s, v) => s + v, 0), 1350 * 12 + 3000, 'ano');
+  eq(C.rendMonths({ m: [] }).length, 12, 'vazio = todos');
+});
+test('metas: prazo, ligadas a contas e poupança do ano', () => {
+  eq(C.monthsUntil('2026-12-13', '2027-12-31'), 13, 'dez 2026 a dez 2027');
+  eq(C.monthsUntil('2026-12-13', '2026-12-20'), 1, 'mínimo 1');
+  const g = C.goalStatus({ t: 12000, src: 'all', d: '2027-12-31' }, cfg, E, '2026-12-13');
+  eq([g.s, g.left, g.months, g.perMonth], [610, 11390, 13, 876.15], 'tudo: 20 + 0 + 590');
+  eq(C.goalStatus({ t: 100, src: 'cash' }, cfg, E, '2026-12-13').s, 20, 'disponível');
+  eq(C.goalStatus({ t: 100, src: 'acc:Fundo' }, cfg, E, '2026-12-13').s, 590, 'conta (valor atual)');
+  eq(C.goalStatus({ t: 100, src: 'year:2026' }, cfg, E, '2026-12-13').s, -100, 'poupança 2026: 50 − 150');
+  eq(C.goalStatus({ t: 100, s: 40 }, cfg, E, '2026-12-13').left, 60, 'à mão');
+  eq(C.goalStatus({ t: 100, s: 40, d: '2026-01-01' }, cfg, E, '2026-12-13').late, true, 'prazo passou');
+});
+test('plano: ritmo do ano e poupança mês a mês', () => {
+  const pace = C.yearPace({ Diesel: 640 }, () => 1500, ['Diesel'], '2027', '2027-03-31');
+  eq(Math.round(pace.Diesel.projected), 2596, 'Diesel a este ritmo');
+  eq(C.yearPace({ Diesel: 100 }, () => 1500, ['Diesel'], '2027', '2027-03-31'), {}, 'dentro do orçado');
+  const c2 = { ...cfg, plan: { 2026: { c: { Comida: Array(12).fill(30) }, g: {}, inc: Array(12).fill(100) } } };
+  const rows = C.planMonths(c2, E, '2026', '2026-12-13');
+  eq([rows[11].savePlan, rows[11].current, rows[0].started], [70, true, true], 'dezembro');
+});
 test('limite do cartão: disponível = limite − por pagar', () => {
   eq(C.cardRoom({}, E), null, 'sem limite');
   eq(C.cardRoom({ cardLim: 200 }, E), { lim: 200, used: 60, free: 140, pct: 30 });

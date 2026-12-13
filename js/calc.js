@@ -25,6 +25,7 @@ export function accountNets(cfg, entries) {
     const a = e.acc || first;
     if (e.k === 'tr') { add(e.to, e.v); add(a, -e.v); }
     else if (e.k === 'rec') add(a, e.v);
+    else if (e.k === 'aj') add(a, e.sg === '-' ? -e.v : e.v); // ajuste de saldo: não é receita nem despesa
     else if (e.k !== 'card') add(a, -e.v); // despesa da conta ou fatura do cartão
   }
   return net;
@@ -244,6 +245,110 @@ export function planAverages(cfg, entries, year) {
   return { cats, months, inc: sumV(prev.filter(e => e.k === 'rec')) };
 }
 
+/** Poupança mês a mês de um plano: prevista (receita prevista − despesa orçada) e real. */
+export function planMonths(cfg, entries, year, todayIso) {
+  const cur = todayIso.slice(0, 7);
+  return Array.from({ length: 12 }, (_, mi) => {
+    const N = planNumbers(cfg, entries, year, mi, 'mês');
+    const ym = `${year}-${String(mi + 1).padStart(2, '0')}`;
+    return {
+      mi, incPlan: N.incPlan, expPlan: N.expPlan, savePlan: N.incPlan - N.expPlan,
+      incReal: N.incReal, expReal: N.expReal, saveReal: N.incReal - N.expReal,
+      started: ym <= cur, current: ym === cur,
+    };
+  });
+}
+
+/** Fração do ano já passada (0…1) numa data; 1 nos anos passados, 0 nos futuros. */
+export function yearElapsed(year, todayIso) {
+  const y = String(year), ty = todayIso.slice(0, 4);
+  if (ty > y) return 1;
+  if (ty < y) return 0;
+  const start = Date.parse(`${y}-01-01`), end = Date.parse(`${+y + 1}-01-01`);
+  return (Date.parse(todayIso) - start + 864e5) / (end - start);
+}
+
+/**
+ * Categorias que, ao ritmo do ano até hoje, vão passar o orçado no ano.
+ * Só a partir de fevereiro (antes disso o ritmo ainda não diz nada).
+ */
+export function yearPace(real, planOf, names, year, todayIso) {
+  const f = yearElapsed(year, todayIso);
+  if (f < 31 / 365 || f >= 1) return {};
+  const out = {};
+  for (const n of names) {
+    const r = real[n] || 0, p = planOf(n);
+    if (!p || r > p + 0.004) continue;
+    const proj = r / f;
+    if (proj > p * 1.05) out[n] = { projected: proj, over: proj - p };
+  }
+  return out;
+}
+
+/* ---------- Rendimentos previstos ---------- */
+
+const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+/** Meses (1–12) em que uma linha de rendimento entra. Sem meses escolhidos = todos os meses. */
+export const rendMonths = r => (Array.isArray(r.m) && r.m.length ? r.m.filter(m => m >= 1 && m <= 12) : ALL_MONTHS);
+
+/** Receita prevista de cada mês a partir das linhas de rendimento. */
+export function rendInc(rend) {
+  const a = Array(12).fill(0);
+  for (const r of rend || []) for (const m of rendMonths(r)) a[m - 1] += Number(r.v) || 0;
+  return a.map(round2);
+}
+
+/** Recebido num ano, por categoria de receita, até ao mês mi (0…11). */
+export function incomeByCat(entries, year, mi = 11) {
+  const o = Object.create(null);
+  for (const e of entries) {
+    if (e.k !== 'rec' || !e.d.startsWith(year) || +e.d.slice(5, 7) - 1 > mi) continue;
+    const n = e.ic || 'Sem categoria';
+    o[n] = (o[n] || 0) + e.v;
+  }
+  return o;
+}
+
+/* ---------- Metas ---------- */
+
+/** Meses que faltam até ao prazo, contando com o mês atual (mínimo 1). */
+export function monthsUntil(todayIso, deadline) {
+  const n = (+deadline.slice(0, 4) - +todayIso.slice(0, 4)) * 12 + (+deadline.slice(5, 7) - +todayIso.slice(5, 7)) + 1;
+  return Math.max(1, n);
+}
+
+/**
+ * Estado de uma meta.
+ * src: '' (vais juntando à mão) · 'cash' (dinheiro disponível) · 'all' (disponível + investimentos)
+ *      'acc:Nome' (saldo de uma conta) · 'year:2027' (poupança do ano: receitas − despesas).
+ */
+export function goalStatus(g, cfg, entries, todayIso) {
+  const src = g.src || '';
+  let s = Number(g.s) || 0;
+  if (src) {
+    const bals = balances(cfg, entries);
+    if (src === 'cash') s = total(bals.filter(b => !b.inv).map(b => b.bal));
+    else if (src === 'all') s = total(bals.map(b => b.value));
+    else if (src.startsWith('acc:')) { const b = bals.find(x => x.n === src.slice(4)); s = b ? b.value : 0; }
+    else if (src.startsWith('year:')) {
+      const y = src.slice(5), yr = entries.filter(e => e.d.startsWith(y));
+      s = sumV(yr.filter(e => e.k === 'rec')) - sumV(yr.filter(isExpense));
+    }
+  }
+  s = round2(s);
+  const t = Number(g.t) || 0, left = round2(t - s), done = left <= 0.004;
+  const pct = t > 0 ? Math.max(0, Math.min(100, (s / t) * 100)) : 0;
+  const res = { s, t, left, done, pct, months: null, perMonth: null, late: false, expected: null };
+  // Poupança do ano: quanto já devias ter, ao ritmo certo para chegar ao fim do ano.
+  if (src.startsWith('year:')) res.expected = round2(t * yearElapsed(src.slice(5), todayIso));
+  if (g.d) {
+    if (g.d < todayIso) res.late = !done;
+    else { res.months = monthsUntil(todayIso, g.d); res.perMonth = done ? 0 : round2(left / res.months); }
+  }
+  return res;
+}
+
 /* ---------- Registos rápidos ---------- */
 
 /**
@@ -386,14 +491,14 @@ export function netWorthSeries(cfg, entries, keys, todayIso) {
 
 /* ---------- Exportar ---------- */
 
-const KINDS = { conta: 'Despesa', card: 'Cartão', rec: 'Receita', tr: 'Transferência', fat: 'Pagamento do cartão' };
+const KINDS = { conta: 'Despesa', card: 'Cartão', rec: 'Receita', tr: 'Transferência', fat: 'Pagamento do cartão', aj: 'Ajuste de saldo' };
 
 /** CSV para abrir no Excel (separado por ";" e com vírgula decimal). */
 export function toCSV(cfg, entries) {
   // O apóstrofo à frente de = + - @ impede que o Excel execute fórmulas escondidas nos textos.
   const q = s => '"' + String(s ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
   const rows = sortRecent(entries).reverse().map(e => [
-    e.d, q(e.t), String(round2(e.v)).replace('.', ','), q(KINDS[e.k] || e.k), q(catName(cfg, e)), q(e.acc || ''), q(e.to || ''),
+    e.d, q(e.t), String(round2(e.k === 'aj' && e.sg === '-' ? -e.v : e.v)).replace('.', ','), q(KINDS[e.k] || e.k), q(catName(cfg, e)), q(e.acc || ''), q(e.to || ''),
   ].join(';'));
   return '﻿data;descrição;valor;tipo;categoria;conta;para\n' + rows.join('\n');
 }

@@ -2,10 +2,10 @@
 // (previsto vs real, por grupos).
 
 import { S, V, entries } from '../store.js';
-import { esc, eur, monthLabel, monthLong, thisMonth } from '../util.js';
-import { spentByCat, limitOf, budgetTotals, planNumbers } from '../calc.js';
+import { esc, eur, monthLabel, monthLong, thisMonth, today } from '../util.js';
+import { spentByCat, limitOf, budgetTotals, planNumbers, planMonths, yearPace } from '../calc.js';
 import { appbar, periodNav, segButtons, progress, catIcon } from '../ui.js';
-import { bubble } from '../icons.js';
+import { bubble, glyph } from '../icons.js';
 
 export function render() {
   const y = V.month.slice(0, 4), hasPlan = !!S.cfg.plan[y];
@@ -59,24 +59,61 @@ function planLinks(y) {
 
 /* ---------- Plano anual ---------- */
 
+const pctTxt = v => (v == null ? '—' : `${v.toFixed(1).replace('.', ',')}%`);
+const rate = (save, inc) => (inc > 0.004 ? (save / inc) * 100 : null);
+const signed = v => `${v < -0.004 ? '−' : '+'}${eur(Math.abs(v))}`;
+
 function planView(y) {
-  const cfg = S.cfg, mi = +V.month.slice(5, 7) - 1;
+  const cfg = S.cfg, mi = +V.month.slice(5, 7) - 1, all = entries(), t = today();
   const view = ['mês', 'acum', 'ano'].includes(V.budgetView) ? V.budgetView : 'mês';
-  const N = planNumbers(cfg, entries(), y, mi, view);
-  const line = (label, plan, real) => `<tr><td>${label}</td><td>${eur(plan)}</td><td><b>${eur(real)}</b></td></tr>`;
+  const N = planNumbers(cfg, all, y, mi, view);
+  const savePlan = N.incPlan - N.expPlan, saveReal = N.incReal - N.expReal, diff = saveReal - savePlan;
+  const label = view === 'mês' ? `Poupança em ${monthLong(V.month)}` : view === 'acum' ? `Poupança até ${monthLong(V.month)}` : `Poupança em ${y}`;
+  const line = (lbl, plan, real) => `<tr><td>${lbl}</td><td>${eur(plan)}</td><td><b>${eur(real)}</b></td></tr>`;
+
   let h = (view === 'ano' ? periodNav(y, -12, 12) : periodNav(monthLabel(V.month), -1, 1))
     + segButtons('view', [['mês', 'Mês'], ['acum', 'Acumulado'], ['ano', 'Ano']], view)
-    + `<div class="box"><table class="plan"><thead><tr><th></th><th>Previsto</th><th>Real</th></tr></thead><tbody>
-        ${line('Receitas', N.incPlan, N.incReal)}${line('Despesas', N.expPlan, N.expReal)}${line('Poupança', N.incPlan - N.expPlan, N.incReal - N.expReal)}
-      </tbody></table><button class="ghost" data-a="planinc">Receita prevista de ${monthLong(V.month)}</button></div>`;
+    + `<section class="hero bal plansave">
+        <span class="lbl">${label}</span>
+        <div class="big${saveReal < -0.004 ? ' negw' : ''}">${eur(saveReal)}</div>
+        <div class="hrow"><span>Prevista <b>${eur(savePlan)}</b></span><span class="gain ${diff < -0.004 ? 'down' : 'up'}">${signed(diff)}</span></div>
+        <div class="hrow"><span>Taxa de poupança <b>${pctTxt(rate(saveReal, N.incReal))}</b></span><span>prevista ${pctTxt(rate(savePlan, N.incPlan))}</span></div>
+      </section>
+      <div class="box"><table class="plan"><thead><tr><th></th><th>Previsto</th><th>Real</th></tr></thead><tbody>
+        ${line('Receitas', N.incPlan, N.incReal)}${line('Despesas', N.expPlan, N.expReal)}${line('Poupança', savePlan, saveReal)}
+      </tbody></table>
+      <div class="btns wrap"><button class="ghost" data-a="rendimentos">Rendimentos previstos</button><button class="ghost" data-a="planinc">Receita de ${monthLong(V.month)}</button></div></div>`;
+
+  // Quanto ainda podes gastar no ano: orçado no ano − gasto no ano até hoje.
+  const Y = planNumbers(cfg, all, y, 11, 'ano');
+  const free = Y.expPlan - Y.expReal;
+  h += `<div class="box yfree"><span class="lbl2">Disponível no orçamento até dezembro</span>
+      <b class="bigv${free < -0.004 ? ' neg' : ''}">${eur(free)}</b>
+      ${progress(Y.expReal, Y.expPlan, { text: false })}
+      <span class="mut small">Orçado no ano ${eur(Y.expPlan)} · gasto ${eur(Y.expReal)}</span></div>`;
+
+  // Categorias por grupo; na vista "Ano" avisa as que, a este ritmo, passam o orçado.
+  const pace = view === 'ano' ? yearPace(N.real, N.plan, Object.keys(N.real), y, t) : {};
   for (const g of N.groups) {
     h += `<div class="sec"><h2>${esc(g.name)}</h2><span class="mut${g.real > g.plan + 0.005 ? ' neg' : ''}">${eur(g.real)} / ${eur(g.plan)}</span></div>
       <div class="box list">${g.names.map(n => {
-        const c = cfg.cats.find(x => x.n === n);
-        return `<button class="item col" data-a="plan" data-v="${esc(n)}"><span class="row1">${c ? catIcon(c) : bubble(n)}<span class="t">${esc(n)}</span></span>
-          ${progress(N.real[n] || 0, N.plan(n))}</button>`;
+        const c = cfg.cats.find(x => x.n === n), p = pace[n];
+        return `<button class="item col" data-a="plan" data-v="${esc(n)}"><span class="row1">${c ? catIcon(c) : bubble(n)}<span class="t">${esc(n)}</span>${glyph('pencil', 'chev')}</span>
+          ${progress(N.real[n] || 0, N.plan(n))}${p ? `<span class="hint warn">A este ritmo chegas a ${eur(p.projected)} em dezembro (+${eur(p.over)})</span>` : ''}</button>`;
       }).join('')}</div>`;
   }
-  return h + `<div class="btns wrap"><button data-a="plan" data-v="">Orçamentar categoria</button>
+  h += `<div class="btns wrap"><button data-a="plan" data-v="">Orçamentar categoria</button>
     <button data-a="avg">Média de ${y - 1}</button><button class="danger" data-a="delplan">Apagar plano</button></div>`;
+
+  // Mês a mês: poupança prevista e real (como o painel do Excel).
+  const rows = planMonths(cfg, all, y, t);
+  const sum = k => rows.reduce((s, r) => s + r[k], 0), done = rows.filter(r => r.started);
+  h += `<div class="sec"><h2>Poupança mês a mês</h2><span class="mut">prevista · real</span></div>
+    <div class="box"><table class="months"><tbody>${rows.map(r => `<tr class="${r.current ? 'cur' : ''}">
+      <td>${monthLong(`${y}-${String(r.mi + 1).padStart(2, '0')}`)}</td>
+      <td class="${r.savePlan < -0.004 ? 'neg' : ''}">${eur(r.savePlan)}</td>
+      <td>${r.started ? `<b class="${r.saveReal < -0.004 ? 'neg' : 'pos'}">${eur(r.saveReal)}</b>` : '<span class="mut">—</span>'}</td></tr>`).join('')}
+      <tr class="tot"><td>Ano</td><td>${eur(sum('savePlan'))}</td><td>${done.length ? eur(done.reduce((s, r) => s + r.saveReal, 0)) : ''}</td></tr>
+    </tbody></table></div>`;
+  return h;
 }

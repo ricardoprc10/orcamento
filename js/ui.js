@@ -50,6 +50,7 @@ export function progress(spent, max, { text = true } = {}) {
 function entryLook(e, cats, lux) {
   if (e.k === 'tr') return { name: 'Transferência', html: bubble('t', { i: 'transfer', col: 13 }) };
   if (e.k === 'fat') return { name: 'Pagamento do cartão', html: bubble('c', { i: 'card', col: 12 }) };
+  if (e.k === 'aj') return { name: 'Ajuste de saldo', html: bubble('a', { i: 'wallet', col: 13 }) };
   if (e.k === 'rec') return { name: e.ic || 'Receita', html: incIcon(e.ic) };
   const l = lux.get(e.l);
   if (l) return { name: l.n, html: bubble(l.n, luxSaved(l)) };
@@ -65,8 +66,8 @@ function entryRow(e, cats, lux) {
     if (name && norm(name) !== norm(e.t)) meta.push(esc(name));
     meta.push(e.k === 'card' ? '<span class="cc">Cartão</span>' : esc(e.acc || ''));
   }
-  const sign = e.k === 'rec' ? '+' : e.k === 'tr' ? '' : '−';
-  const cls = e.k === 'rec' ? ' pos' : e.k === 'tr' ? ' mut' : '';
+  const sign = e.k === 'rec' ? '+' : e.k === 'tr' ? '' : e.k === 'aj' ? (e.sg === '-' ? '−' : '+') : '−';
+  const cls = e.k === 'rec' ? ' pos' : e.k === 'tr' || e.k === 'aj' ? ' mut' : '';
   return `<button class="item" data-a="edit" data-v="${esc(e.id)}">${html}
     <span class="txt"><span class="t">${esc(e.t)}</span><span class="mut">${meta.filter(Boolean).join(' · ')}</span></span>
     <span class="amt${cls}">${sign}${eur(e.v)}</span></button>`;
@@ -157,6 +158,8 @@ function fieldHTML(f) {
   else if (f.type === 'pin') input = `<input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"${auto}>`;
   else if (f.type === 'int') input = `<input id="${id}" inputmode="numeric" autocomplete="off" value="${esc(v)}"${auto}>`;
   else if (f.type === 'textarea') input = `<textarea id="${id}" rows="${f.rows || 6}"${ph}>${esc(v)}</textarea>`;
+  else if (f.list && f.list.length) input = `<input id="${id}" autocomplete="off" list="${id}_l" value="${esc(v)}"${ph}${auto}>
+    <datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`;
   else input = `<input id="${id}" autocomplete="off" value="${esc(v)}"${ph}${auto}>`;
   return `<div class="f${f.type === 'money' ? ' money' : ''}" data-f="${f.k}"><label class="fl" for="${id}">${esc(f.l)}</label>${input}</div>`;
 }

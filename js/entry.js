@@ -29,7 +29,7 @@ const incNames = all => [...new Set([...S.cfg.inc, ...all.map(e => e.ic).filter(
  * Abre o ecrã de registo.
  *  e: movimento a editar · kind: 'desp' | 'rec' | 'tr' · cat: categoria já escolhida · lux: compra já escolhida
  */
-export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '' } = {}) {
+export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = '' } = {}) {
   const cfg = S.cfg, all = entries();
   const bals = balances(cfg, all);
   const cash = cfg.accs.filter(a => !a.inv), inv = cfg.accs.filter(a => a.inv);
@@ -42,7 +42,7 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '' } = {})
     c: e ? e.c || '' : cat,
     l: e ? e.l || '' : lux,
     ic: e ? e.ic || '' : '',
-    acc: e && e.acc ? e.acc : lastCat ? lastCat.acc : lastAccount(all, cash.length ? cash : cfg.accs),
+    acc: e && e.acc ? e.acc : acc && cfg.accs.some(a => a.n === acc) ? acc : lastCat ? lastCat.acc : lastAccount(all, cash.length ? cash : cfg.accs),
     to: e && e.to ? e.to : '',
     d: e ? e.d : today(),
     all: false,
@@ -131,7 +131,10 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '' } = {})
     full: true, body, buttons,
     submit: e ? 'Guardar' : 'Adicionar',
     mount(form) {
-      const redraw = () => { form.querySelector('#e_dyn').innerHTML = dyn(); form.querySelector('#e_quick').innerHTML = quickRow(); };
+      // Nas Compras, a nota é a descrição da peça (ex.: "Sapatilhas", "Relógio").
+      const notePh = () => { form.querySelector('#e_t').placeholder = st.l && st.tab === 'desp' ? 'Descrição (ex.: sapatilhas)' : 'Nota (opcional)'; };
+      const redraw = () => { form.querySelector('#e_dyn').innerHTML = dyn(); form.querySelector('#e_quick').innerHTML = quickRow(); notePh(); };
+      notePh();
       form.addEventListener('click', ev => {
         const b = ev.target.closest('button');
         if (!b) return;
