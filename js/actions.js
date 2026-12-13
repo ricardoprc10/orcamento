@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.16 · 13/12/2026';
+export const APP_VERSION = '3.17 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 

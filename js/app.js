@@ -60,10 +60,14 @@ initRouter();
 onExternalChange(render);
 render();
 
-// Atalho do ícone (tocar e manter): "Registar movimento".
-if (new URLSearchParams(location.search).has('novo')) {
-  history.replaceState(history.state, '', location.pathname + location.hash);
-  whenUnlocked(() => ACTIONS.new());
+// Atalhos do ícone (tocar e manter): "Nova despesa" abre o registo; "Ver saldo" abre o Início, no topo.
+{
+  const q = new URLSearchParams(location.search);
+  if (q.has('novo') || q.has('saldo')) {
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    // (sem # no endereço, a app já abre no Início)
+    if (q.has('novo')) whenUnlocked(() => ACTIONS.new());
+  }
 }
 
 // Pede ao navegador para não apagar os dados quando faltar espaço.

@@ -14,7 +14,7 @@
     { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Registar movimento", "short_name": "Registar", "url": "./?novo=1", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
-    { "name": "Movimentos", "short_name": "Movimentos", "url": "./#movimentos", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+    { "name": "Nova despesa", "short_name": "Despesa", "url": "./?novo=1", "icons": [{ "src": "sc-despesa.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Ver saldo", "short_name": "Saldo", "url": "./?saldo=1", "icons": [{ "src": "sc-saldo.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }
