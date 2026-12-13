@@ -143,6 +143,20 @@ test('pagamentos regulares: frequências, reservas e plano', () => {
   const c3 = { ...cfg, reg: [iuc], plan: { 2027: { c: { Carro: Array(12).fill(50) }, g: {}, inc: Array(12).fill(0) } } };
   eq(C.planNumbers(c3, [], '2027', 4, 'mês').plan('Carro'), 170, 'maio: 50 escritos + 120 do IUC');
 });
+test('etiquetas: totais, acentos e pesquisa', () => {
+  const list = [
+    { id: 'a', d: '2027-07-02', v: 80, k: 'conta', c: 'c1', t: 'Jantar', tg: ['Férias Algarve'] },
+    { id: 'b', d: '2027-07-05', v: 40, k: 'card', c: 'c2', t: 'Gasóleo', tg: ['ferias algarve', 'Carro'] },
+    { id: 'c', d: '2027-07-06', v: 30, k: 'rec', ic: 'Outros', t: 'Devolução', tg: ['Férias Algarve'] },
+    { id: 'd', d: '2027-07-07', v: 99, k: 'conta', c: 'c1', t: 'Sem etiqueta' },
+  ];
+  const tags = C.tagList(list);
+  eq(tags.map(x => x.t), ['Férias Algarve', 'Carro'], 'junta escritas diferentes');
+  eq([tags[0].n, tags[0].out, tags[0].inc, tags[0].from, tags[0].to], [3, 120, 30, '2027-07-02', '2027-07-06'], 'totais');
+  eq(C.hasTag(list[1], 'FÉRIAS algarve'), true, 'sem ligar a acentos');
+  eq(C.cleanTag('  #Férias   Algarve '), 'Férias Algarve', 'limpa');
+  eq(C.searchEntries(cfg, list, '#algarve').map(e => e.id), ['c', 'b', 'a'], 'pesquisa por etiqueta');
+});
 test('pagamento regular em atraso', () => {
   eq(C.regState(cfg, {}, '2026-12-06')[0].late, true);
   eq(C.regState(cfg, {}, '2026-12-04')[0].late, false);

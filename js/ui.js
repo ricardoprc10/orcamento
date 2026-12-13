@@ -66,6 +66,7 @@ function entryRow(e, cats, lux) {
     if (name && norm(name) !== norm(e.t)) meta.push(esc(name));
     meta.push(e.k === 'card' ? '<span class="cc">Cartão</span>' : esc(e.acc || ''));
   }
+  if (Array.isArray(e.tg) && e.tg.length) meta.push(e.tg.map(t => `<span class="ttag">#${esc(t)}</span>`).join(' '));
   const sign = e.k === 'rec' ? '+' : e.k === 'tr' ? '' : e.k === 'aj' ? (e.sg === '-' ? '−' : '+') : '−';
   const cls = e.k === 'rec' ? ' pos' : e.k === 'tr' || e.k === 'aj' ? ' mut' : '';
   return `<button class="item" data-a="edit" data-v="${esc(e.id)}">${html}

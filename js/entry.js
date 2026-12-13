@@ -2,7 +2,8 @@
 
 import { S, V, entries, addEntry, replaceEntry, removeEntry, snapshot, restoreSnapshot, rerender } from './store.js';
 import { esc, eur, uid, today, addDays, fmtDate, parseMoney, moneyInput } from './util.js';
-import { usage, balances, lastOfCat, frequentEntries, cardRoom } from './calc.js';
+import { usage, balances, lastOfCat, frequentEntries, cardRoom, tagList, cleanTag } from './calc.js';
+import { norm } from './util.js';
 import { sheet, toast, withUndo, catIcon, incIcon, luxSaved } from './ui.js';
 import { glyph, bubble } from './icons.js';
 
@@ -47,6 +48,16 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     d: e ? e.d : today(),
     all: false,
     touched: !!e,
+    tg: e && Array.isArray(e.tg) ? [...e.tg] : [],
+  };
+  // Etiquetas: as 8 usadas mais recentemente aparecem prontas a tocar; as escolhidas ficam sempre à vista.
+  const recentTags = tagList(all).slice(0, 8).map(x => x.t);
+  const hasSel = t => st.tg.some(x => norm(x) === norm(t));
+  const addTag = raw => { const t = cleanTag(raw); if (t && !hasSel(t)) st.tg.push(t); };
+  const tagsHTML = () => {
+    const shown = [...st.tg, ...recentTags.filter(t => !hasSel(t))];
+    return `${shown.map(t => `<button type="button" class="tchip" data-tg="${esc(t)}" aria-pressed="${hasSel(t)}">#${esc(t)}</button>`).join('')}
+      <label class="tadd">${glyph('tag')}<input id="e_tg" autocomplete="off" enterkeyhint="done" placeholder="Etiqueta (ex.: férias)" aria-label="Nova etiqueta"></label>`;
   };
   if (!st.to) st.to = (cfg.accs.find(a => a.n !== st.acc) || cfg.accs[0]).n;
   const autoText = () => {
@@ -122,7 +133,8 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     <div id="e_quick">${quickRow()}</div>
     <label class="amount"><input id="e_v" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${e ? esc(moneyInput(e.v)) : ''}" aria-label="Valor"><span>€</span></label>
     <div id="e_dyn">${dyn()}</div>
-    <label class="note">${glyph('pencil')}<input id="e_t" autocomplete="off" placeholder="Nota (opcional)" value="${esc(autoText())}" aria-label="Nota"></label>`;
+    <label class="note">${glyph('pencil')}<input id="e_t" autocomplete="off" placeholder="Nota (opcional)" value="${esc(autoText())}" aria-label="Nota"></label>
+    <div class="tagrow" id="e_tags" role="group" aria-label="Etiquetas">${tagsHTML()}</div>`;
 
   const buttons = e ? [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Movimento apagado', () => removeEntry(e.id)); } }] : [];
 
@@ -135,10 +147,26 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
       const notePh = () => { form.querySelector('#e_t').placeholder = st.l && st.tab === 'desp' ? 'Descrição (ex.: sapatilhas)' : 'Nota (opcional)'; };
       const redraw = () => { form.querySelector('#e_dyn').innerHTML = dyn(); form.querySelector('#e_quick').innerHTML = quickRow(); notePh(); };
       notePh();
+      const redrawTags = (focus = false) => {
+        form.querySelector('#e_tags').innerHTML = tagsHTML();
+        if (focus) form.querySelector('#e_tg').focus();
+      };
+      // Enter (ou vírgula) na caixa das etiquetas acrescenta a etiqueta, sem gravar o movimento.
+      form.addEventListener('keydown', ev => {
+        if (ev.target.id !== 'e_tg' || (ev.key !== 'Enter' && ev.key !== ',')) return;
+        ev.preventDefault();
+        addTag(ev.target.value);
+        redrawTags(true);
+      });
       form.addEventListener('click', ev => {
         const b = ev.target.closest('button');
         if (!b) return;
         const ds = b.dataset;
+        if (ds.tg !== undefined) {
+          if (hasSel(ds.tg)) st.tg = st.tg.filter(x => norm(x) !== norm(ds.tg)); else addTag(ds.tg);
+          redrawTags();
+          return;
+        }
         if (ds.q) {
           const q = quick[+ds.q], before = snapshot();
           const ent = { id: uid(), d: st.d, v: q.v, t: q.t, k: q.k, acc: q.acc, c: q.c };
@@ -175,8 +203,10 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
       const v = parseMoney(document.getElementById('e_v').value);
       if (Number.isNaN(v) || v <= 0) return 'Escreve o valor, por exemplo 12,50.';
       const note = document.getElementById('e_t').value.trim();
+      addTag(document.getElementById('e_tg').value); // escrita mas sem Enter: conta na mesma
       const ent = { id: e ? e.id : uid(), d: st.d, v };
       if (e && e.r) ent.r = e.r;
+      if (st.tg.length) ent.tg = [...st.tg];
       if (st.tab === 'desp') {
         const c = cfg.cats.find(x => x.id === st.c), l = cfg.lux.find(x => x.id === st.l);
         if (!c && !l) return 'Escolhe a categoria.';

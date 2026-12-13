@@ -569,6 +569,15 @@ dialog .box.list .item:active { background: var(--s3); }
 .note input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 14px 0; font-size: 16px; color: var(--ink); }
 .note svg.gl { width: 18px; height: 18px; }
 
+/* Etiquetas */
+.tagrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; }
+.tchip { min-height: 32px; padding: 4px 12px; font-size: .84rem; font-weight: 600; color: var(--mut); background: var(--s); }
+.tchip[aria-pressed="true"] { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--ac), var(--ac2)); }
+.tadd { flex: 1 1 140px; display: flex; align-items: center; gap: 6px; padding: 0 10px; min-height: 32px; border: 1px dashed var(--ln); border-radius: 999px; color: var(--mut); }
+.tadd svg.gl { width: 15px; height: 15px; flex: none; }
+.tadd input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 6px 0; font-size: 16px; color: var(--ink); }
+.ttag { color: var(--ac); font-weight: 600; }
+
 /* Escolher cor e ícone */
 .colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .dot-btn { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; background: var(--c); border: 0; }

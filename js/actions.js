@@ -4,7 +4,7 @@
 import { S, V, entries, save, rerender, addEntry, removeEntry, findEntry, replaceAll, backupJSON, parseBackup, fixPlan, writePref, snapshot, restoreSnapshot } from './store.js';
 import { sheet, confirmSheet, toast, withUndo, KEEP, setTheme, entryList, catIcon, incIcon, catSaved, incSaved, luxSaved } from './ui.js';
 import { $, esc, eur, uid, today, thisMonth, addDays, addMonths, daysInMonth, parseMoney, moneyInput, fmtDate, monthLong, download, norm, round2, sumV } from './util.js';
-import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc, regDueIn, regNext, regPeriod, regPlan, REG_PERIOD } from './calc.js';
+import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc, regDueIn, regNext, regPeriod, regPlan, REG_PERIOD, hasTag, cleanTag, tagList } from './calc.js';
 import { go, back } from './router.js';
 import { entrySheet } from './entry.js';
 import { glyph, bubble, COLORS, ICON_KEYS, lookFor, accLook, invType, invProvider } from './icons.js';
@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.13 · 13/12/2026';
+export const APP_VERSION = '3.14 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -855,6 +855,43 @@ export const ACTIONS = {
         if (Number.isNaN(v) || v < 0) return 'Escreve um valor válido.';
         applyMonths(p.inc, mi, r.w, v);
         save();
+      },
+    });
+  },
+
+  /* Etiquetas */
+  tagopen(t) { V.tag = t; go('etiqueta'); },
+
+  tagedit(t) {
+    const withTag = () => entries().filter(e => hasTag(e, t));
+    const n = withTag().length;
+    sheet({
+      title: '#' + t,
+      fields: [{ k: 'n', l: 'Nome da etiqueta', v: t }],
+      after: `<p class="mut small">Está em ${n} ${n === 1 ? 'movimento' : 'movimentos'}. Se escolheres o nome de outra etiqueta, as duas juntam-se.</p>`,
+      buttons: [{
+        label: 'Apagar etiqueta', cls: 'danger', onClick() {
+          // Só tira a etiqueta: os movimentos ficam todos.
+          withUndo(`#${t} apagada (os movimentos ficam)`, () => {
+            for (const e of withTag()) { e.tg = e.tg.filter(x => norm(x) !== norm(t)); if (!e.tg.length) delete e.tg; }
+          });
+          go('etiquetas');
+        },
+      }],
+      onSubmit(r) {
+        let nt = cleanTag(r.n);
+        if (!nt) return 'Escreve o nome.';
+        if (nt === t) return;
+        // Se já houver outra etiqueta com este nome, fica a escrita dela (ex.: "ferias" → "Férias").
+        const other = tagList(entries()).find(x => norm(x.t) === norm(nt) && norm(x.t) !== norm(t));
+        if (other) nt = other.t;
+        withUndo(`Agora é #${nt}`, () => {
+          for (const e of withTag()) {
+            e.tg = e.tg.filter(x => norm(x) !== norm(t) && norm(x) !== norm(nt));
+            e.tg.push(nt);
+          }
+        });
+        V.tag = nt;
       },
     });
   },

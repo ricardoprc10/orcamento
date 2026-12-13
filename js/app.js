@@ -20,9 +20,10 @@ import * as regulares from './views/regulares.js';
 import * as metas from './views/metas.js';
 import * as resumo from './views/resumo.js';
 import * as rendimentos from './views/rendimentos.js';
+import * as etiquetas from './views/etiquetas.js';
 import { initLock, whenUnlocked } from './lock.js';
 
-const VIEWS = { inicio, movimentos, investimentos, mais, compras, cartao, orcamentos, graficos, contas, categorias, regulares, metas, ano: resumo, rendimentos };
+const VIEWS = { inicio, movimentos, investimentos, mais, compras, cartao, orcamentos, graficos, contas, categorias, regulares, metas, ano: resumo, rendimentos, etiquetas, etiqueta: etiquetas.detail };
 const NAV = [['inicio', 'Início', 'home'], ['movimentos', 'Movimentos', 'list'], null, ['investimentos', 'Investir', 'chart'], ['mais', 'Mais', 'grid']];
 
 function render() {

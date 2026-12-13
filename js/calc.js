@@ -238,12 +238,45 @@ export function incomeBreakdown(entries) {
   return [...g.entries()].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
 }
 
+/* ---------- Etiquetas ---------- */
+
+/** Limpa o texto de uma etiqueta: sem "#", sem espaços a mais (ex.: " #Férias  Algarve" → "Férias Algarve"). */
+export const cleanTag = s => String(s || '').trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/** O movimento tem esta etiqueta? (sem ligar a acentos nem maiúsculas) */
+export const hasTag = (e, tag) => Array.isArray(e.tg) && e.tg.some(t => norm(t) === norm(tag));
+
+/**
+ * Todas as etiquetas usadas, das mais recentes para as mais antigas, com totais:
+ * out = despesas, inc = receitas, n = movimentos, from/to = primeiro e último dia.
+ */
+export function tagList(entries) {
+  const m = new Map();
+  for (const e of entries) {
+    if (!Array.isArray(e.tg)) continue;
+    for (const raw of e.tg) {
+      const k = norm(raw);
+      if (!k) continue;
+      const x = m.get(k) || { t: raw, n: 0, out: 0, inc: 0, from: e.d, to: e.d };
+      x.n++;
+      if (isExpense(e)) x.out += e.v; else if (e.k === 'rec') x.inc += e.v;
+      if (e.d < x.from) x.from = e.d;
+      if (e.d >= x.to) { x.to = e.d; x.t = raw; } // fica com a escrita mais recente
+      m.set(k, x);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.to.localeCompare(a.to) || b.n - a.n);
+}
+
 /* ---------- Pesquisa ---------- */
 
 export function searchEntries(cfg, entries, query) {
   const q = norm(query.trim());
   if (!q) return [];
-  return sortRecent(entries.filter(e => norm([e.t, catName(cfg, e), e.acc || '', fmtDate(e.d)].join(' ')).includes(q)));
+  // As etiquetas também contam: "algarve" ou "#algarve" encontram os movimentos com #Férias Algarve.
+  const word = q.replace(/^#/, '');
+  const tags = e => (Array.isArray(e.tg) ? e.tg.join(' ') : '');
+  return sortRecent(entries.filter(e => norm([e.t, catName(cfg, e), e.acc || '', fmtDate(e.d), tags(e)].join(' ')).includes(word)));
 }
 
 /* ---------- Luxos ---------- */
