@@ -1,0 +1,16 @@
+# Nunca publicar dados pessoais: cópias de segurança, históricos e exportações
+*.json
+!.claude/launch.json
+*.csv
+*.xlsx
+*.xls
+historico*
+orcamento-copia*
+backups/
+dados/
+*.zip
+
+# Ficheiros do sistema
+.DS_Store
+Thumbs.db
+desktop.ini

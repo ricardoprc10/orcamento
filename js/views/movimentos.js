@@ -1,0 +1,49 @@
+// Ecrã "Movimentos": todos os registos do mês, com pesquisa e filtros.
+
+import { S, V, entries } from '../store.js';
+import { $, esc, eur, monthLabel, sumV } from '../util.js';
+import { isExpense, searchEntries } from '../calc.js';
+import { appbar, periodNav, entryList } from '../ui.js';
+import { glyph } from '../icons.js';
+
+const PAGE = 80;
+const FILTERS = [['', 'Tudo'], ['desp', 'Despesas'], ['rec', 'Receitas'], ['tr', 'Transferências'], ['card', 'Cartão']];
+
+const pass = e => {
+  switch (V.filter) {
+    case 'desp': return isExpense(e);
+    case 'rec': return e.k === 'rec';
+    case 'tr': return e.k === 'tr';
+    case 'card': return e.k === 'card' || e.k === 'fat';
+    default: return true;
+  }
+};
+
+export function render() {
+  return appbar('Movimentos')
+    + `<label class="search">${glyph('search')}<input id="q" type="search" value="${esc(V.query)}" placeholder="Pesquisar" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar"></label>
+    <div class="fchips" role="group">${FILTERS.map(([v, l]) => `<button data-a="filter" data-v="${v}" aria-pressed="${V.filter === v}">${l}</button>`).join('')}</div>
+    <div id="res">${results()}</div>`;
+}
+
+function results() {
+  const q = V.query.trim();
+  const base = q ? searchEntries(S.cfg, entries(), q) : (S.months[V.month] || []);
+  const list = base.filter(pass);
+  const inc = sumV(list.filter(e => e.k === 'rec')), out = sumV(list.filter(isExpense));
+  const limit = PAGE * (V.more + 1);
+  const head = q
+    ? `<p class="mut rescount">${list.length} resultados</p>`
+    : periodNav(monthLabel(V.month), -1, 1);
+  return head
+    + `<div class="box stats"><div><span class="mut">Entrou</span><b class="pos">${eur(inc)}</b></div>
+        <div><span class="mut">Saiu</span><b>${eur(out)}</b></div>
+        <div><span class="mut">Saldo</span><b class="${inc - out < 0 ? 'neg' : 'pos'}">${eur(inc - out)}</b></div></div>`
+    + entryList(S.cfg, list, { limit, empty: q ? 'Nada encontrado' : 'Sem movimentos' })
+    + (list.length > limit ? `<button class="wide" data-a="more">Ver mais</button>` : '');
+}
+
+export function mount() {
+  const q = $('#q');
+  q.oninput = () => { V.query = q.value; V.more = 0; $('#res').innerHTML = results(); };
+}
