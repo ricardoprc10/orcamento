@@ -7,7 +7,7 @@ import { V, rerender } from './store.js';
 /** Separadores da barra de baixo. */
 export const TOP = ['inicio', 'movimentos', 'investimentos', 'mais'];
 /** Subpáginas (abertas a partir do "Mais"). */
-export const SUB = ['compras', 'cartao', 'orcamentos', 'graficos', 'contas', 'categorias', 'regulares', 'metas', 'ano', 'rendimentos', 'etiquetas', 'etiqueta'];
+export const SUB = ['compras', 'cartao', 'orcamentos', 'graficos', 'contas', 'categorias', 'regulares', 'metas', 'ano', 'rendimentos', 'etiquetas', 'etiqueta', 'pessoas', 'pessoa'];
 const OLD = { resumo: 'inicio', pesquisa: 'movimentos', luxos: 'compras' }; // endereços antigos
 
 /** Separador da barra que fica aceso em cada ecrã. */

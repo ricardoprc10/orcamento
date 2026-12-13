@@ -157,6 +157,22 @@ test('etiquetas: totais, acentos e pesquisa', () => {
   eq(C.cleanTag('  #Férias   Algarve '), 'Férias Algarve', 'limpa');
   eq(C.searchEntries(cfg, list, '#algarve').map(e => e.id), ['c', 'b', 'a'], 'pesquisa por etiqueta');
 });
+test('dividir despesas: saldo pelo total, despesa pela tua parte, contas a acertar', () => {
+  const list = [
+    { id: 'a', d: '2027-03-01', v: 30, vt: 60, sp: [{ p: 'Ana', v: 30 }], k: 'conta', acc: 'Banco', c: 'c1', t: 'Jantar' },
+    { id: 'b', d: '2027-03-02', v: 10, vt: 40, sp: [{ p: 'ana', v: 15 }, { p: 'Rui', v: 15 }], k: 'card', c: 'c1', t: 'Cinema' },
+    { id: 'c', d: '2027-03-03', v: 25, pp: 'Rui', k: 'conta', c: 'c2', t: 'Gasóleo' },
+    { id: 'd', d: '2027-03-04', v: 20, k: 'dv', sg: '+', p: 'Ana', acc: 'Banco', t: 'Recebido de Ana' },
+    { id: 'e', d: '2027-03-05', v: 5, k: 'dv', sg: '-', p: 'Rui', acc: 'Banco', t: 'Pago a Rui' },
+  ];
+  eq(C.balanceOf(cfg, list, 'Banco'), 100 - 60 + 20 - 5, 'conta: sai o total, entra o recebido, sai o pago');
+  eq(C.cardDebt(list), 40, 'cartão: o total');
+  eq(C.spentByCat(list), { c1: 40, c2: 25 }, 'despesa: só a tua parte (e o que pagaram por ti)');
+  const p = C.peopleBalances(list);
+  eq(p.map(x => [x.n, x.v]), [['Ana', 25], ['Rui', -5]], 'Ana deve 30+15−20; Rui: 15 − 25 + 5');
+  eq(C.withPerson(list[1], 'RUI'), true, 'envolve a pessoa');
+  eq(C.searchEntries(cfg, list, 'rui').map(x => x.id), ['e', 'c', 'b'], 'pesquisa por pessoa');
+});
 test('pagamento regular em atraso', () => {
   eq(C.regState(cfg, {}, '2026-12-06')[0].late, true);
   eq(C.regState(cfg, {}, '2026-12-04')[0].late, false);

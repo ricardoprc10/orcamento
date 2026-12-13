@@ -4,7 +4,7 @@
 import { S, V, entries, save, rerender, addEntry, removeEntry, findEntry, replaceAll, backupJSON, parseBackup, fixPlan, writePref, snapshot, restoreSnapshot } from './store.js';
 import { sheet, confirmSheet, toast, withUndo, KEEP, setTheme, entryList, catIcon, incIcon, catSaved, incSaved, luxSaved } from './ui.js';
 import { $, esc, eur, uid, today, thisMonth, addDays, addMonths, daysInMonth, parseMoney, moneyInput, fmtDate, monthLong, download, norm, round2, sumV } from './util.js';
-import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc, regDueIn, regNext, regPeriod, regPlan, REG_PERIOD, hasTag, cleanTag, tagList } from './calc.js';
+import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc, regDueIn, regNext, regPeriod, regPlan, REG_PERIOD, hasTag, cleanTag, tagList, peopleBalances } from './calc.js';
 import { go, back } from './router.js';
 import { entrySheet } from './entry.js';
 import { glyph, bubble, COLORS, ICON_KEYS, lookFor, accLook, invType, invProvider } from './icons.js';
@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.14 · 13/12/2026';
+export const APP_VERSION = '3.15 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -267,9 +267,44 @@ function editAdj(e) {
   });
 }
 
+/**
+ * Acerto de contas com uma pessoa: recebeste o que te devia (sg '+') ou pagaste o que devias (sg '-').
+ * Mexe no saldo da conta, mas não é receita nem despesa (a despesa já contou só pela tua parte).
+ */
+function settleSheet(name, e = null) {
+  const owed = peopleBalances(entries()).find(x => norm(x.n) === norm(name));
+  const bal = owed ? owed.v : 0;
+  const sg = e ? e.sg : bal < 0 ? '-' : '+';
+  sheet({
+    title: e ? 'Acerto de contas' : sg === '+' ? `Recebi de ${name}` : `Paguei a ${name}`,
+    icon: bubble('p', { i: 'users', col: 6 }),
+    fields: [
+      { k: 'sg', l: 'O dinheiro', type: 'segment', o: [['+', 'Recebi'], ['-', 'Paguei']], v: sg },
+      { k: 'v', l: 'Valor (€)', type: 'money', v: moneyInput(e ? e.v : Math.abs(bal)) },
+      { k: 'acc', l: 'Conta', type: 'select', o: accOpts(cashAccs()), v: e ? e.acc : S.cfg.accs.find(a => !a.inv)?.n },
+      { k: 'd', l: 'Data', type: 'date', v: e ? e.d : today() },
+    ],
+    after: e ? '' : `<p class="mut small">${bal > 0.004 ? `${esc(name)} deve-te ${eur(bal)}.` : bal < -0.004 ? `Deves ${eur(-bal)} a ${esc(name)}.` : ''} Se for só uma parte, muda o valor.</p>`,
+    buttons: e ? [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Acerto apagado', () => removeEntry(e.id)); } }] : [],
+    onSubmit(r) {
+      const a = amount(r.v);
+      if (a.error) return a.error;
+      if (!r.d) return 'Escolhe a data.';
+      const p = e ? e.p : name;
+      const ent = { id: e ? e.id : uid(), d: r.d, v: a.v, k: 'dv', sg: r.sg === '-' ? '-' : '+', p, acc: r.acc,
+        t: r.sg === '-' ? `Pago a ${p}` : `Recebido de ${p}` };
+      withUndo(e ? 'Alterações guardadas' : `${ent.t} · ${eur(ent.v)}`, () => { if (e) removeEntry(e.id); V.month = addEntry(ent); });
+    },
+  });
+}
+
 /* ---------- Ações ---------- */
 
 export const ACTIONS = {
+  /* Contas a acertar */
+  personopen(n) { V.person = n; go('pessoa'); },
+  settle(n) { settleSheet(n); },
+
   /* Navegação */
   tab: t => go(t),
   back: () => back(),
@@ -351,7 +386,7 @@ export const ACTIONS = {
   edit(id) {
     const e = findEntry(id);
     if (!e) return;
-    if (e.k === 'fat') editFat(e); else if (e.k === 'aj') editAdj(e); else entrySheet({ e });
+    if (e.k === 'fat') editFat(e); else if (e.k === 'aj') editAdj(e); else if (e.k === 'dv') settleSheet(e.p, e); else entrySheet({ e });
   },
 
   /** Pagar a fatura do cartão: tira do saldo, mas não é despesa (as compras já contaram). */

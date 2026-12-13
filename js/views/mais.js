@@ -2,7 +2,7 @@
 
 import { S, entries, storedSize } from '../store.js';
 import { eur, fmtDate, thisMonth, today } from '../util.js';
-import { cardDebt, cardRoom, luxStatus, regState, tagList } from '../calc.js';
+import { cardDebt, cardRoom, luxStatus, regState, tagList, peopleBalances } from '../calc.js';
 import { appbar } from '../ui.js';
 import { glyph, bubble } from '../icons.js';
 import { themePref } from '../ui.js';
@@ -35,6 +35,10 @@ export function render() {
       ${tile('regulares', 'repeat', 0, 'Pagamentos', due ? `${due} por pagar` : `${cfg.reg.length} regulares`)}
       ${tile('metas', 'target', 6, 'Metas', `${cfg.goals.length} metas`)}
       ${tile('rendimentos', 'wallet', 4, 'Rendimentos', `Previstos em ${y}`)}
+      ${tile('pessoas', 'users', 6, 'Contas a acertar', (() => {
+        const p = peopleBalances(all), owed = p.filter(x => x.v > 0).reduce((s, x) => s + x.v, 0), owe = p.filter(x => x.v < 0).reduce((s, x) => s - x.v, 0);
+        return owed > 0.004 ? `Devem-te ${eur(owed)}` : owe > 0.004 ? `Deves ${eur(owe)}` : 'Despesas divididas';
+      })())}
       ${tile('etiquetas', 'tag', 7, 'Etiquetas', (n => n ? `${n} ${n === 1 ? 'etiqueta' : 'etiquetas'}` : 'Viagens, projetos…')(tagList(all).length))}
     </div>
     <h2>Dados</h2>

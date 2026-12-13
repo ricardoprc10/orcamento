@@ -13,7 +13,7 @@ const pass = e => {
   switch (V.filter) {
     case 'desp': return isExpense(e);
     case 'rec': return e.k === 'rec';
-    case 'tr': return e.k === 'tr' || e.k === 'aj';
+    case 'tr': return e.k === 'tr' || e.k === 'aj' || e.k === 'dv';
     case 'card': return e.k === 'card' || e.k === 'fat';
     default: return true;
   }

@@ -578,6 +578,22 @@ dialog .box.list .item:active { background: var(--s3); }
 .tadd input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 6px 0; font-size: 16px; color: var(--ink); }
 .ttag { color: var(--ac); font-weight: 600; }
 
+/* Dividir despesas */
+.splitbtn { width: 100%; justify-content: flex-start; margin: 8px 0 4px; min-height: 44px; border-radius: 16px; border-style: dashed; color: var(--mut); font-weight: 600; }
+.splitbox { margin: 8px 0 4px; padding: 12px; border: 1px solid var(--ln); border-radius: 18px; background: var(--s); display: flex; flex-direction: column; gap: 8px; }
+.splitbox .seg { align-self: stretch; display: flex; }
+.splitbox .seg button { flex: 1; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.splitbox p { margin: 0; }
+.sprow { display: flex; align-items: center; gap: 8px; }
+.sprow .sp_p { flex: 1.4; }
+.sprow .sp_v { flex: 1; text-align: right; }
+.sprow.btns { flex-wrap: wrap; gap: 4px; }
+.sprow .icon-btn { width: 36px; height: 36px; }
+.spin { min-width: 0; padding: 10px 12px; border: 1px solid var(--ln); border-radius: 12px; background: var(--s2); color: var(--ink); font-size: 16px; }
+.mine { text-align: right; font-size: .92rem; }
+.spl { color: var(--ac2); font-weight: 600; }
+.ghost.small { font-size: .86rem; }
+
 /* Escolher cor e ícone */
 .colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .dot-btn { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; background: var(--c); border: 0; }

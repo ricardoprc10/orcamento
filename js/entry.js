@@ -2,8 +2,8 @@
 
 import { S, V, entries, addEntry, replaceEntry, removeEntry, snapshot, restoreSnapshot, rerender } from './store.js';
 import { esc, eur, uid, today, addDays, fmtDate, parseMoney, moneyInput } from './util.js';
-import { usage, balances, lastOfCat, frequentEntries, cardRoom, tagList, cleanTag } from './calc.js';
-import { norm } from './util.js';
+import { usage, balances, lastOfCat, frequentEntries, cardRoom, tagList, cleanTag, peopleBalances, paidV } from './calc.js';
+import { norm, round2 } from './util.js';
 import { sheet, toast, withUndo, catIcon, incIcon, luxSaved } from './ui.js';
 import { glyph, bubble } from './icons.js';
 
@@ -49,6 +49,39 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     all: false,
     touched: !!e,
     tg: e && Array.isArray(e.tg) ? [...e.tg] : [],
+    // Dividir: '' não dividida · 'sp' pagaste e outros devem-te parte · 'pp' pagou outra pessoa por ti
+    mode: e && e.pp ? 'pp' : e && Array.isArray(e.sp) && e.sp.length ? 'sp' : '',
+    sp: e && Array.isArray(e.sp) ? e.sp.map(s => ({ p: s.p, v: moneyInput(s.v) })) : [],
+    pp: e && e.pp ? e.pp : '',
+  };
+  // Pessoas com quem já dividiste (para sugerir os nomes).
+  const people = peopleBalances(all).map(x => x.n);
+  const totalNow = form => parseMoney(form.querySelector('#e_v').value) || 0;
+  const othersSum = () => st.sp.reduce((s, x) => s + (parseMoney(x.v) || 0), 0);
+  const mineText = form => `A tua parte: <b>${eur(Math.max(0, totalNow(form) - othersSum()))}</b>`;
+  const splitHTML = form => {
+    if (st.tab !== 'desp') return '';
+    if (!st.mode) return `<button type="button" class="splitbtn" data-split="sp">${glyph('users')}Dividir com outras pessoas</button>`;
+    const seg = `<div class="seg mini" role="group" aria-label="Quem pagou">${[['sp', 'Paguei eu'], ['pp', 'Pagou outra pessoa']].map(([v, l]) =>
+      `<button type="button" data-split="${v}" aria-pressed="${st.mode === v}">${l}</button>`).join('')}</div>`;
+    const list = `<datalist id="e_people">${people.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    if (st.mode === 'pp') {
+      return `<div class="splitbox">${seg}${list}
+        <input id="e_pp" class="spin" list="e_people" autocomplete="off" placeholder="Quem pagou (nome)" value="${esc(st.pp)}" aria-label="Quem pagou">
+        <p class="mut small">Escreve no valor só a tua parte: conta como despesa tua e ficas a dever isso a essa pessoa. Não sai de nenhuma conta.</p>
+        <button type="button" class="ghost small" data-split="">Não dividir</button></div>`;
+    }
+    if (!st.sp.length) st.sp.push({ p: '', v: '' });
+    return `<div class="splitbox">${seg}${list}
+      <p class="mut small">No valor, escreve o total que pagaste. Quem te deve quanto?</p>
+      ${st.sp.map((s, i) => `<div class="sprow">
+        <input class="spin sp_p" data-i="${i}" list="e_people" autocomplete="off" placeholder="Nome" value="${esc(s.p)}" aria-label="Nome">
+        <input class="spin sp_v" data-i="${i}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(s.v)}" aria-label="Parte de ${esc(s.p || 'outra pessoa')}">
+        <button type="button" class="icon-btn ghost" data-sprm="${i}" aria-label="Tirar">${glyph('close')}</button></div>`).join('')}
+      <div class="sprow btns"><button type="button" class="ghost small" data-spadd="1">${glyph('plus')}Pessoa</button>
+        <button type="button" class="ghost small" data-speq="1">Partes iguais</button>
+        <button type="button" class="ghost small" data-split="">Não dividir</button></div>
+      <p class="mine" id="e_mine">${form ? mineText(form) : ''}</p></div>`;
   };
   // Etiquetas: as 8 usadas mais recentemente aparecem prontas a tocar; as escolhidas ficam sempre à vista.
   const recentTags = tagList(all).slice(0, 8).map(x => x.t);
@@ -114,6 +147,9 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     const pay = st.tab === 'desp'
       ? `<div class="seg mini" role="group" aria-label="Pago com">${[['conta', 'Conta'], ['card', 'Cartão']].map(([v, l]) =>
         `<button type="button" data-pay="${v}" aria-pressed="${st.pay === v}">${l}</button>`).join('')}</div>` : '';
+    if (st.tab === 'desp' && st.mode === 'pp') {
+      return `<div class="erow"><div class="sel card-note"><span class="fl">Conta</span><b>Pago por outra pessoa</b></div></div><p class="fl">Categoria</p>${grid()}${dates()}`;
+    }
     const accSel = st.tab === 'desp' && st.pay === 'card'
       ? `<div class="sel card-note"><span class="fl">Conta</span><b class="cc">Cartão de crédito</b>${cardFree()}</div>`
       : `<label class="sel"><span class="fl">Conta</span><select id="e_acc">${accOptions(st.acc)}</select></label>`;
@@ -131,10 +167,11 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
   const tabs = [['desp', 'Despesa'], ['rec', 'Receita'], ['tr', 'Transferência']];
   const body = `<div class="seg kinds" role="group">${tabs.map(([v, l]) => `<button type="button" data-tab="${v}" aria-pressed="${st.tab === v}">${l}</button>`).join('')}</div>
     <div id="e_quick">${quickRow()}</div>
-    <label class="amount"><input id="e_v" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${e ? esc(moneyInput(e.v)) : ''}" aria-label="Valor"><span>€</span></label>
+    <label class="amount"><input id="e_v" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${e ? esc(moneyInput(paidV(e))) : ''}" aria-label="Valor"><span>€</span></label>
     <div id="e_dyn">${dyn()}</div>
     <label class="note">${glyph('pencil')}<input id="e_t" autocomplete="off" placeholder="Nota (opcional)" value="${esc(autoText())}" aria-label="Nota"></label>
-    <div class="tagrow" id="e_tags" role="group" aria-label="Etiquetas">${tagsHTML()}</div>`;
+    <div class="tagrow" id="e_tags" role="group" aria-label="Etiquetas">${tagsHTML()}</div>
+    <div id="e_split">${splitHTML(null)}</div>`;
 
   const buttons = e ? [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Movimento apagado', () => removeEntry(e.id)); } }] : [];
 
@@ -145,8 +182,23 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
     mount(form) {
       // Nas Compras, a nota é a descrição da peça (ex.: "Sapatilhas", "Relógio").
       const notePh = () => { form.querySelector('#e_t').placeholder = st.l && st.tab === 'desp' ? 'Descrição (ex.: sapatilhas)' : 'Nota (opcional)'; };
-      const redraw = () => { form.querySelector('#e_dyn').innerHTML = dyn(); form.querySelector('#e_quick').innerHTML = quickRow(); notePh(); };
+      const redrawSplit = (focusSel = '') => {
+        form.querySelector('#e_split').innerHTML = splitHTML(form);
+        if (focusSel) form.querySelector(focusSel)?.focus();
+      };
+      const redraw = () => { form.querySelector('#e_dyn').innerHTML = dyn(); form.querySelector('#e_quick').innerHTML = quickRow(); notePh(); redrawSplit(); };
       notePh();
+      redrawSplit();
+      // Ao escrever, guarda nomes e partes e atualiza "a tua parte" (sem redesenhar, para não perder o cursor).
+      form.addEventListener('input', ev => {
+        const t = ev.target, i = +t.dataset.i;
+        if (t.classList.contains('sp_p')) st.sp[i].p = t.value;
+        else if (t.classList.contains('sp_v')) st.sp[i].v = t.value;
+        else if (t.id === 'e_pp') st.pp = t.value;
+        else if (t.id !== 'e_v') return;
+        const mine = form.querySelector('#e_mine');
+        if (mine) mine.innerHTML = mineText(form);
+      });
       const redrawTags = (focus = false) => {
         form.querySelector('#e_tags').innerHTML = tagsHTML();
         if (focus) form.querySelector('#e_tg').focus();
@@ -162,6 +214,30 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
         const b = ev.target.closest('button');
         if (!b) return;
         const ds = b.dataset;
+        if (ds.split !== undefined) {
+          const was = st.mode;
+          st.mode = ds.split;
+          if (was === 'pp' || st.mode === 'pp') redraw(); else redrawSplit(st.mode && !was ? '.sp_p' : '');
+          if (st.mode === 'pp' && !st.pp) form.querySelector('#e_pp')?.focus();
+          return;
+        }
+        if (ds.spadd) { st.sp.push({ p: '', v: '' }); redrawSplit(`.sp_p[data-i="${st.sp.length - 1}"]`); return; }
+        if (ds.sprm !== undefined) {
+          st.sp.splice(+ds.sprm, 1);
+          if (!st.sp.length) st.mode = '';
+          redrawSplit();
+          return;
+        }
+        if (ds.speq) {
+          // Total a dividir por ti e pelas pessoas da lista, em partes iguais (os cêntimos que sobram ficam contigo).
+          const tot = totalNow(form);
+          if (tot > 0) {
+            const each = Math.floor((tot / (st.sp.length + 1)) * 100) / 100;
+            st.sp.forEach(s => { s.v = moneyInput(each); });
+          }
+          redrawSplit();
+          return;
+        }
         if (ds.tg !== undefined) {
           if (hasSel(ds.tg)) st.tg = st.tg.filter(x => norm(x) !== norm(ds.tg)); else addTag(ds.tg);
           redrawTags();
@@ -212,6 +288,23 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
         if (!c && !l) return 'Escolhe a categoria.';
         Object.assign(ent, { t: note || (l || c).n, k: st.pay, acc: st.acc });
         if (l) ent.l = l.id; else ent.c = c.id;
+        if (st.mode === 'pp') {
+          const who = st.pp.trim();
+          if (!who) return 'Escreve quem pagou.';
+          ent.k = 'conta'; delete ent.acc; ent.pp = who;
+        } else if (st.mode === 'sp') {
+          const parts = [];
+          for (const s of st.sp) {
+            const p = s.p.trim(), pv = parseMoney(s.v);
+            if (!p && !String(s.v).trim()) continue; // linha vazia
+            if (!p) return 'Escreve o nome de quem te deve.';
+            if (Number.isNaN(pv) || pv <= 0) return `Escreve quanto ${p} te deve.`;
+            parts.push({ p, v: round2(pv) });
+          }
+          const others = round2(parts.reduce((s, x) => s + x.v, 0));
+          if (others > v + 0.004) return 'As partes dos outros passam o total.';
+          if (parts.length) { ent.vt = v; ent.v = round2(v - others); ent.sp = parts; }
+        }
       } else if (st.tab === 'rec') {
         if (!st.ic) return 'Escolhe a categoria da receita.';
         Object.assign(ent, { t: note || st.ic, k: 'rec', acc: st.acc, ic: st.ic });
@@ -221,7 +314,7 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
       }
       const before = snapshot();
       V.month = e ? replaceEntry(e.id, ent) : addEntry(ent);
-      toast(e ? 'Alterações guardadas' : `${ent.t} · ${eur(ent.v)}`, { label: 'Anular', fn: () => { restoreSnapshot(before); rerender(); toast('Anulado'); } });
+      toast(e ? 'Alterações guardadas' : `${ent.t} · ${eur(ent.v)}${ent.sp ? ' (a tua parte)' : ''}`, { label: 'Anular', fn: () => { restoreSnapshot(before); rerender(); toast('Anulado'); } });
     },
   });
 }

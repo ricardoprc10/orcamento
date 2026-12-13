@@ -2,7 +2,7 @@
 // Quando publicares uma versão nova, muda VERSION — o telemóvel deita fora a cache antiga.
 // (Os teus registos não estão aqui: ficam no localStorage e nunca passam pela rede.)
 
-const VERSION = 'orc-3.14-2026-12-13';
+const VERSION = 'orc-3.15-2026-12-13';
 
 const FILES = [
   './',
@@ -33,6 +33,7 @@ const FILES = [
   'js/views/metas.js',
   'js/views/rendimentos.js',
   'js/views/etiquetas.js',
+  'js/views/pessoas.js',
   'js/views/resumo.js',
   'manifest.webmanifest',
   'icon.png',

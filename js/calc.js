@@ -7,6 +7,14 @@ import { sumV, total, addDays, addMonths, daysInMonth, weekday, norm, fmtDate, r
 /** Despesa a sério (conta ou cartão). Receitas, transferências e faturas não contam. */
 export const isExpense = e => e.k === 'conta' || e.k === 'card';
 
+/**
+ * Despesas divididas: v = a tua parte (é o que conta como despesa, nos orçamentos e gráficos);
+ * vt = o que saiu da conta ou foi ao cartão (o total); sp = [{p, v}] partes de outras pessoas, que te devem.
+ * Pago por outra pessoa: pp = nome; não mexe em nenhuma conta e ficas a dever v.
+ * Acerto de contas: k 'dv' (p = pessoa, sg '+' recebeste · '-' pagaste) mexe no saldo, mas não é receita nem despesa.
+ */
+export const paidV = e => (e.vt != null ? e.vt : e.v);
+
 /** Ordena do mais recente para o mais antigo; no mesmo dia, o último registado primeiro. */
 export function sortRecent(list) {
   return list.map((e, i) => [e, i])
@@ -25,8 +33,9 @@ export function accountNets(cfg, entries) {
     const a = e.acc || first;
     if (e.k === 'tr') { add(e.to, e.v); add(a, -e.v); }
     else if (e.k === 'rec') add(a, e.v);
-    else if (e.k === 'aj') add(a, e.sg === '-' ? -e.v : e.v); // ajuste de saldo: não é receita nem despesa
-    else if (e.k !== 'card') add(a, -e.v); // despesa da conta ou fatura do cartão
+    else if (e.k === 'aj' || e.k === 'dv') add(a, e.sg === '-' ? -e.v : e.v); // ajuste ou acerto: não é receita nem despesa
+    else if (e.pp) continue; // pago por outra pessoa: não saiu de nenhuma conta tua
+    else if (e.k !== 'card') add(a, -paidV(e)); // despesa da conta (o total, mesmo dividida) ou fatura do cartão
   }
   return net;
 }
@@ -141,7 +150,38 @@ export function cardRoom(cfg, entries) {
 }
 
 export const cardDebt = entries =>
-  round2(sumV(entries.filter(e => e.k === 'card')) - sumV(entries.filter(e => e.k === 'fat')));
+  round2(total(entries.filter(e => e.k === 'card').map(paidV)) - sumV(entries.filter(e => e.k === 'fat')));
+
+/* ---------- Contas a acertar com outras pessoas ---------- */
+
+/**
+ * Quanto cada pessoa te deve (positivo) ou tu lhe deves (negativo), do mais alto para o mais baixo.
+ * n = nome (a escrita mais recente) · v = saldo · last = último movimento.
+ */
+export function peopleBalances(entries) {
+  const m = new Map();
+  const add = (name, v, d) => {
+    const k = norm(String(name || '').trim());
+    if (!k) return;
+    const x = m.get(k) || { n: String(name).trim(), v: 0, last: d };
+    x.v += v;
+    if (d >= x.last) { x.last = d; x.n = String(name).trim(); }
+    m.set(k, x);
+  };
+  for (const e of entries) {
+    if (Array.isArray(e.sp)) for (const s of e.sp) add(s.p, s.v, e.d);
+    if (e.pp) add(e.pp, -e.v, e.d);
+    if (e.k === 'dv') add(e.p, e.sg === '+' ? -e.v : e.v, e.d);
+  }
+  return [...m.values()].map(x => ({ ...x, v: round2(x.v) }))
+    .sort((a, b) => Math.abs(b.v) - Math.abs(a.v) || b.last.localeCompare(a.last));
+}
+
+/** O movimento envolve esta pessoa? */
+export const withPerson = (e, name) => {
+  const k = norm(name);
+  return (Array.isArray(e.sp) && e.sp.some(s => norm(s.p) === k)) || norm(e.pp || '') === k || (e.k === 'dv' && norm(e.p) === k);
+};
 
 /* ---------- Orçamentos por categoria ---------- */
 
@@ -276,7 +316,8 @@ export function searchEntries(cfg, entries, query) {
   // As etiquetas também contam: "algarve" ou "#algarve" encontram os movimentos com #Férias Algarve.
   const word = q.replace(/^#/, '');
   const tags = e => (Array.isArray(e.tg) ? e.tg.join(' ') : '');
-  return sortRecent(entries.filter(e => norm([e.t, catName(cfg, e), e.acc || '', fmtDate(e.d), tags(e)].join(' ')).includes(word)));
+  const people = e => [...(Array.isArray(e.sp) ? e.sp.map(s => s.p) : []), e.pp || '', e.k === 'dv' ? e.p : ''].join(' ');
+  return sortRecent(entries.filter(e => norm([e.t, catName(cfg, e), e.acc || '', fmtDate(e.d), tags(e), people(e)].join(' ')).includes(word)));
 }
 
 /* ---------- Luxos ---------- */
@@ -585,14 +626,17 @@ export function netWorthSeries(cfg, entries, keys, todayIso) {
 
 /* ---------- Exportar ---------- */
 
-const KINDS = { conta: 'Despesa', card: 'Cartão', rec: 'Receita', tr: 'Transferência', fat: 'Pagamento do cartão', aj: 'Ajuste de saldo' };
+const KINDS = { conta: 'Despesa', card: 'Cartão', rec: 'Receita', tr: 'Transferência', fat: 'Pagamento do cartão', aj: 'Ajuste de saldo', dv: 'Acerto de contas' };
+const splitText = e => (Array.isArray(e.sp) && e.sp.length ? `pagaste ${String(round2(paidV(e))).replace('.', ',')}; ` + e.sp.map(s => `${s.p} deve ${String(round2(s.v)).replace('.', ',')}`).join(', ')
+  : e.pp ? `pago por ${e.pp}` : e.k === 'dv' ? (e.sg === '+' ? 'recebido de ' : 'pago a ') + e.p : '');
 
 /** CSV para abrir no Excel (separado por ";" e com vírgula decimal). */
 export function toCSV(cfg, entries) {
   // O apóstrofo à frente de = + - @ impede que o Excel execute fórmulas escondidas nos textos.
   const q = s => '"' + String(s ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
   const rows = sortRecent(entries).reverse().map(e => [
-    e.d, q(e.t), String(round2(e.k === 'aj' && e.sg === '-' ? -e.v : e.v)).replace('.', ','), q(KINDS[e.k] || e.k), q(catName(cfg, e)), q(e.acc || ''), q(e.to || ''),
+    e.d, q(e.t), String(round2((e.k === 'aj' || e.k === 'dv') && e.sg === '-' ? -e.v : e.v)).replace('.', ','), q(KINDS[e.k] || e.k), q(catName(cfg, e)),
+    q(e.pp ? '' : e.k === 'card' ? 'Cartão' : e.acc || ''), q(e.to || ''), q(splitText(e)),
   ].join(';'));
-  return '﻿data;descrição;valor;tipo;categoria;conta;para\n' + rows.join('\n');
+  return '﻿data;descrição;valor;tipo;categoria;conta;para;dividido\n' + rows.join('\n');
 }

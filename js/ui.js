@@ -51,6 +51,7 @@ function entryLook(e, cats, lux) {
   if (e.k === 'tr') return { name: 'Transferência', html: bubble('t', { i: 'transfer', col: 13 }) };
   if (e.k === 'fat') return { name: 'Pagamento do cartão', html: bubble('c', { i: 'card', col: 12 }) };
   if (e.k === 'aj') return { name: 'Ajuste de saldo', html: bubble('a', { i: 'wallet', col: 13 }) };
+  if (e.k === 'dv') return { name: 'Acerto de contas', html: bubble('p', { i: 'users', col: 6 }) };
   if (e.k === 'rec') return { name: e.ic || 'Receita', html: incIcon(e.ic) };
   const l = lux.get(e.l);
   if (l) return { name: l.n, html: bubble(l.n, luxSaved(l)) };
@@ -64,11 +65,13 @@ function entryRow(e, cats, lux) {
   if (e.k === 'tr') meta.push(`${esc(e.acc)} → ${esc(e.to)}`);
   else {
     if (name && norm(name) !== norm(e.t)) meta.push(esc(name));
-    meta.push(e.k === 'card' ? '<span class="cc">Cartão</span>' : esc(e.acc || ''));
+    meta.push(e.pp ? `<span class="spl">Pago por ${esc(e.pp)}</span>` : e.k === 'card' ? '<span class="cc">Cartão</span>' : esc(e.acc || ''));
   }
+  // Dividida: mostra o total que pagaste e quem te deve o resto (o valor à direita é a tua parte).
+  if (Array.isArray(e.sp) && e.sp.length) meta.push(`<span class="spl">de ${eur(e.vt != null ? e.vt : e.v)} · ${e.sp.map(s => esc(s.p)).join(', ')}</span>`);
   if (Array.isArray(e.tg) && e.tg.length) meta.push(e.tg.map(t => `<span class="ttag">#${esc(t)}</span>`).join(' '));
-  const sign = e.k === 'rec' ? '+' : e.k === 'tr' ? '' : e.k === 'aj' ? (e.sg === '-' ? '−' : '+') : '−';
-  const cls = e.k === 'rec' ? ' pos' : e.k === 'tr' || e.k === 'aj' ? ' mut' : '';
+  const sign = e.k === 'rec' ? '+' : e.k === 'tr' ? '' : e.k === 'aj' || e.k === 'dv' ? (e.sg === '-' ? '−' : '+') : '−';
+  const cls = e.k === 'rec' ? ' pos' : e.k === 'tr' || e.k === 'aj' || e.k === 'dv' ? ' mut' : '';
   return `<button class="item" data-a="edit" data-v="${esc(e.id)}">${html}
     <span class="txt"><span class="t">${esc(e.t)}</span><span class="mut">${meta.filter(Boolean).join(' · ')}</span></span>
     <span class="amt${cls}">${sign}${eur(e.v)}</span></button>`;

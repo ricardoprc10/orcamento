@@ -21,9 +21,10 @@ import * as metas from './views/metas.js';
 import * as resumo from './views/resumo.js';
 import * as rendimentos from './views/rendimentos.js';
 import * as etiquetas from './views/etiquetas.js';
+import * as pessoas from './views/pessoas.js';
 import { initLock, whenUnlocked } from './lock.js';
 
-const VIEWS = { inicio, movimentos, investimentos, mais, compras, cartao, orcamentos, graficos, contas, categorias, regulares, metas, ano: resumo, rendimentos, etiquetas, etiqueta: etiquetas.detail };
+const VIEWS = { inicio, movimentos, investimentos, mais, compras, cartao, orcamentos, graficos, contas, categorias, regulares, metas, ano: resumo, rendimentos, etiquetas, etiqueta: etiquetas.detail, pessoas, pessoa: pessoas.detail };
 const NAV = [['inicio', 'Início', 'home'], ['movimentos', 'Movimentos', 'list'], null, ['investimentos', 'Investir', 'chart'], ['mais', 'Mais', 'grid']];
 
 function render() {

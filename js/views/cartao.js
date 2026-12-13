@@ -1,9 +1,12 @@
 // Ecrã "Cartão": compras com cartão de crédito, que só mexem no saldo quando pagas a fatura.
 
 import { S, V, entries } from '../store.js';
-import { eur, monthLabel, monthLong, sumV } from '../util.js';
-import { cardDebt, cardRoom, balances } from '../calc.js';
+import { eur, monthLabel, monthLong } from '../util.js';
+import { cardDebt, cardRoom, balances, paidV } from '../calc.js';
 import { appbar, periodNav, entryList } from '../ui.js';
+
+// O que foi ao cartão (com as despesas divididas pelo total, não só a tua parte).
+const charged = list => list.reduce((s, e) => s + paidV(e), 0);
 
 export function render() {
   const all = entries(), m = S.months[V.month] || [], y = V.month.slice(0, 4);
@@ -34,11 +37,11 @@ export function render() {
         <span class="lbl">${credit ? 'Saldo a teu favor' : 'Por pagar'}</span>
         <div class="big">${eur(Math.abs(debt))}</div>
         ${limit}
-        <div class="hrow"><span>Em ${y}: <b>${eur(sumV(all.filter(e => e.k === 'card' && e.d.startsWith(y))))}</b></span>
+        <div class="hrow"><span>Em ${y}: <b>${eur(charged(all.filter(e => e.k === 'card' && e.d.startsWith(y))))}</b></span>
           <button class="pri small" data-a="payCard">Pagar cartão</button></div>
       </section>`
     + payoff
     + periodNav(monthLabel(V.month), -1, 1)
-    + `<div class="sec"><h2>Gasto em ${monthLong(V.month)}</h2><b>${eur(sumV(card))}</b></div>`
+    + `<div class="sec"><h2>Gasto em ${monthLong(V.month)}</h2><b>${eur(charged(card))}</b></div>`
     + entryList(S.cfg, [...card, ...paid], { empty: 'Sem compras com cartão' });
 }
