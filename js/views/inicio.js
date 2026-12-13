@@ -91,17 +91,19 @@ export function render() {
   const notice = cfg.bk && (Date.parse(t) - Date.parse(cfg.bk)) / 864e5 <= 7 ? '' : `<button class="notice" data-a="backup">${glyph('download')}
       <span>${cfg.bk ? `Última cópia a ${fmtDate(cfg.bk)}` : 'Ainda sem cópia de segurança'}</span><b>Fazer cópia</b></button>`;
 
-  return `<header class="home-h">
-      <button class="accpick" data-a="pickacc">${esc(acc || (sumInv ? 'Total' : 'Disponível'))} ${glyph('down')}</button>
-      <button class="icon-btn" data-a="find" aria-label="Pesquisar">${glyph('search')}</button>
-    </header>
-    <div class="total">${money(shown)}</div>
-    ${sumInv ? `<p class="split mut">${eur(available)} disponível + ${eur(invValue)} investido</p>` : ''}
-    <div class="chips">
-      ${acc ? '' : `<span class="pill2">${glyph('wallet')}<span><b>${eur(al.perDay)}</b> por dia</span></span>`}
-      ${inv.length && !acc ? `<button class="pill2 tog" data-a="suminv" role="checkbox" aria-checked="${sumInv}">
-          <span class="cbox">${sumInv ? glyph('check') : ''}</span><span>Investimentos</span></button>` : ''}
-    </div>
+  return `<section class="hero bal">
+      <header class="home-h">
+        <button class="accpick" data-a="pickacc">${esc(acc || (sumInv ? 'Total' : 'Disponível'))} ${glyph('down')}</button>
+        <button class="icon-btn" data-a="find" aria-label="Pesquisar">${glyph('search')}</button>
+      </header>
+      <div class="total">${money(shown)}</div>
+      ${sumInv ? `<p class="split">${eur(available)} disponível + ${eur(invValue)} investido</p>` : ''}
+      <div class="chips">
+        ${acc ? '' : `<span class="pill2">${glyph('wallet')}<span><b>${eur(al.perDay)}</b> por dia</span></span>`}
+        ${inv.length && !acc ? `<button class="pill2 tog" data-a="suminv" role="checkbox" aria-checked="${sumInv}">
+            <span class="cbox">${sumInv ? glyph('check') : ''}</span><span>Investimentos</span></button>` : ''}
+      </div>
+    </section>
     ${notice}
     <div class="ktabs" role="group">${[['desp', 'Despesas'], ['rec', 'Receitas']].map(([k, l]) =>
       `<button data-a="kind" data-v="${k}" aria-pressed="${V.kind === k}">${l}</button>`).join('')}</div>

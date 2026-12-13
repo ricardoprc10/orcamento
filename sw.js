@@ -2,7 +2,7 @@
 // Quando publicares uma versão nova, muda VERSION — o telemóvel deita fora a cache antiga.
 // (Os teus registos não estão aqui: ficam no localStorage e nunca passam pela rede.)
 
-const VERSION = 'orc-3.4-2026-12-13';
+const VERSION = 'orc-3.5-2026-12-13';
 
 const FILES = [
   './',

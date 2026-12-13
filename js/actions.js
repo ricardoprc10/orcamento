@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.4 · 13/12/2026';
+export const APP_VERSION = '3.5 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -825,18 +825,29 @@ export const ACTIONS = {
     rerender();
   },
 
-  backup() {
-    S.cfg.bk = today();
-    save();
-    download(`orcamento-copia-${today()}.json`, backupJSON());
-    rerender();
-    toast('Cópia guardada nas Transferências');
+  /** Cópia de segurança: no telemóvel abre o menu Partilhar (Guardar no Drive…); no computador descarrega. */
+  async backup() {
+    const name = `orcamento-copia-${today()}`, text = backupJSON();
+    const done = msg => { S.cfg.bk = today(); save(); rerender(); toast(msg); };
+    // O Chrome só deixa partilhar alguns tipos de ficheiro: tenta .json e, se não der, .txt (o conteúdo é o mesmo).
+    const file = [new File([text], name + '.json', { type: 'application/json' }), new File([text], name + '.txt', { type: 'text/plain' })]
+      .find(f => navigator.canShare && navigator.canShare({ files: [f] }));
+    if (file) {
+      try {
+        await navigator.share({ files: [file], title: 'Cópia de segurança do orçamento' });
+        return done('Cópia enviada');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return toast('Cópia cancelada');
+      }
+    }
+    download(name + '.json', text);
+    done('Cópia guardada nas Transferências');
   },
 
   restore() {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,application/json,text/plain';
+    input.accept = '.json,.txt,application/json,text/plain';
     input.onchange = async () => {
       const file = input.files && input.files[0];
       if (!file) return;

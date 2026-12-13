@@ -47,7 +47,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); touch-action: manipulation; } /* sem zoom com dois toques */
 body {
   margin: 0;
   background: radial-gradient(120% 50% at 50% -10%, var(--glow), transparent 70%) no-repeat, var(--bg);
@@ -226,6 +226,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .hero .big { display: block; font-size: clamp(2.2rem, 11vw, 2.9rem); font-weight: 700; line-height: 1.1; margin: 4px 0 10px; }
 .hrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: #ffffffd9; font-size: .9rem; }
 .hero .pri { background: #fff; color: #3a1238; }
+/* Saldo no Início */
+.hero.bal { padding: 12px 18px 18px; }
+.hero.bal .home-h { margin: 0; }
+.hero.bal .accpick { color: #ffffffd9; }
+.hero.bal .icon-btn { background: #ffffff1f; color: #fff; border: 0; }
+.hero.bal .total { margin: 0 0 12px; }
+.hero.bal .total small { color: #ffffffb3; }
+.hero.bal .split { color: #ffffffd9; margin: -6px 0 12px; }
+.hero.bal .chips { margin: 0; }
+.hero.bal .pill2 { background: #ffffff1f; border-color: #ffffff2e; color: #ffffffd9; }
+.hero.bal .pill2 b, .hero.bal .pill2 svg.gl { color: #fff; }
+.hero.bal .pill2.tog .cbox { border-color: #ffffffb3; }
+.hero.bal .pill2.tog[aria-checked=true] { border-color: #ffffff66; }
+.hero.bal .pill2.tog[aria-checked=true] .cbox { background: #fff; border-color: #fff; }
+.hero.bal .pill2.tog .cbox svg.gl { color: #2a1f6b; }
 .gain { font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #ffffff26; }
 .gain.down { background: #ff6b6b40; }
 
@@ -441,6 +456,11 @@ dialog.full .sheet-b { flex: 1; }
   font-size: 16px; font-weight: 600;
 }
 .f textarea { resize: vertical; line-height: 1.5; }
+/* Textos de exemplo dentro dos campos: discretos, nunca maiores do que o texto normal */
+input::placeholder, textarea::placeholder { color: var(--mut); opacity: .8; font-weight: 500; }
+.f input::placeholder, .f textarea::placeholder, .note input::placeholder, .search input::placeholder {
+  font-family: Manrope, system-ui, sans-serif; font-size: 15px;
+}
 .f.money input { font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 1.9rem; font-weight: 700; padding: 8px 14px; }
 .f .seg { margin: 0; }
 .err { color: var(--bad); font-weight: 700; font-size: .9rem; margin: 10px 0 0; }
@@ -469,7 +489,7 @@ dialog .box.list .item:active { background: var(--s3); }
 .amount span { font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 1.6rem; font-weight: 700; color: var(--ac); }
 .erow { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
 .erow .sel { flex: 1; min-width: 0; }
-.erow.two .sel select { padding: 11px 10px; font-size: 15px; }
+.erow.two .sel select { padding: 11px 10px; font-size: 16px; }
 .sel .fl { margin: 6px 2px 7px; }
 .card-note b { display: block; padding: 12px 2px; }
 .dchips { display: flex; gap: 8px; margin: 18px 0 10px; }
