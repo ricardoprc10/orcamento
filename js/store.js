@@ -219,10 +219,19 @@ export function restoreSnapshot(json) { replaceAll(JSON.parse(json)); save(); }
 
 export const backupJSON = () => JSON.stringify({ app: 'orcamento', versao: 2, criado: new Date().toISOString(), cfg: S.cfg, months: S.months });
 
-/** Lê um ficheiro de cópia. Devolve { kind: 'full', data } ou { kind: 'plan', plan }. */
+/**
+ * Lê um ficheiro de cópia. Devolve { kind: 'full', data } ou { kind: 'plan', plan, reg, lux, goals }.
+ * Um ficheiro de plano (sem movimentos) junta-se ao que já está na app: plano do ano, pagamentos
+ * regulares, compras e metas. As categorias vêm pelo nome (campo "cn").
+ */
 export function parseBackup(text) {
   const d = JSON.parse(text);
-  if (isObj(d) && isObj(d.plan) && !d.months) return { kind: 'plan', plan: d.plan };
+  if (isObj(d) && isObj(d.plan) && !d.months) {
+    const list = k => (Array.isArray(d[k]) ? d[k].filter(x => isObj(x) && typeof x.n === 'string' && x.n.trim()) : []);
+    const plan = {};
+    for (const [y, p] of Object.entries(d.plan)) if (/^\d{4}$/.test(y) && isObj(p)) plan[y] = p;
+    return { kind: 'plan', plan, reg: list('reg'), lux: list('lux'), goals: list('goals') };
+  }
   if (!isObj(d) || !isObj(d.cfg) || !Array.isArray(d.cfg.cats) || !isObj(d.months)) throw new Error('formato');
   return { kind: 'full', data: normalize(d) };
 }

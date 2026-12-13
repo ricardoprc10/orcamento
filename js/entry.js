@@ -287,7 +287,11 @@ export function entrySheet({ e = null, kind = 'desp', cat = '', lux = '', acc = 
         const c = cfg.cats.find(x => x.id === st.c), l = cfg.lux.find(x => x.id === st.l);
         if (!c && !l) return 'Escolhe a categoria.';
         Object.assign(ent, { t: note || (l || c).n, k: st.pay, acc: st.acc });
-        if (l) ent.l = l.id; else ent.c = c.id;
+        if (l) {
+          ent.l = l.id;
+          // A peça pode estar ligada a uma categoria: a compra conta também nela.
+          if (l.c && cfg.cats.some(x => x.id === l.c)) ent.c = l.c;
+        } else ent.c = c.id;
         if (st.mode === 'pp') {
           const who = st.pp.trim();
           if (!who) return 'Escreve quem pagou.';

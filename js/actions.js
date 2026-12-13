@@ -13,7 +13,7 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.17 · 13/12/2026';
+export const APP_VERSION = '3.18 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
@@ -35,6 +35,61 @@ function catOpts(list = S.cfg.cats) {
   const alpha = items([...list].sort(byName));
   const top = [...list].filter(c => count[c.id]).sort((a, b) => count[b.id] - count[a.id]).slice(0, 8);
   return top.length > 3 ? [{ group: 'Mais usadas', items: items(top) }, { group: 'Todas', items: alpha }] : alpha;
+}
+
+/**
+ * Junta um ficheiro de plano ao que já está na app, sem tocar em movimentos nem saldos.
+ * Pagamentos, compras e metas com o mesmo nome são atualizados; os outros são acrescentados.
+ */
+export function importPlan(x) {
+  const catId = name => {
+    if (!name) return '';
+    let c = S.cfg.cats.find(k => norm(k.n) === norm(name));
+    if (!c) { c = { id: uid(), n: name, m: 0, a: 0 }; S.cfg.cats.push(c); }
+    return c.id;
+  };
+  for (const [y, p] of Object.entries(x.plan)) {
+    const old = S.cfg.plan[y], np = fixPlan({ ...p });
+    if (!np.rend && old && old.rend) np.rend = old.rend; // rendimentos que já tinhas ficam
+    if (np.rend) {
+      np.rend = np.rend.map(r => ({ ...r, id: r.id || uid() }));
+      for (const r of np.rend) if (r.ic && !S.cfg.inc.includes(r.ic)) S.cfg.inc.push(r.ic);
+      np.inc = rendInc(np.rend);
+    }
+    S.cfg.plan[y] = np;
+    Object.keys(np.c).forEach(catId);
+  }
+  const cash = S.cfg.accs.filter(a => !a.inv);
+  const accOf = n => (S.cfg.accs.some(a => a.n === n) ? n : (cash[0] || S.cfg.accs[0]).n);
+  for (const r of x.reg) {
+    const f = REG_PERIOD[r.f] ? r.f : 'm';
+    const n = { n: r.n.trim(), v: Number(r.v) || 0, day: Math.min(31, Math.max(1, Math.round(Number(r.day) || 1))),
+      c: catId(r.cn), acc: accOf(r.acc), f, mo: f === 'm' ? 1 : Math.min(12, Math.max(1, Number(r.mo) || 1)) };
+    const old = S.cfg.reg.find(o => norm(o.n) === norm(n.n));
+    if (old) Object.assign(old, n);
+    else S.cfg.reg.push({ id: uid(), ...n, from: /^\d{4}-\d{2}$/.test(r.from || '') ? r.from : thisMonth(), skip: '' });
+  }
+  for (const l of x.lux) {
+    const n = { n: l.n.trim(), q: Math.max(0, Math.round(Number(l.q) || 0)), b: Number(l.b) || 0, g: String(l.g || '').trim() };
+    const c = catId(l.cn);
+    const old = S.cfg.lux.find(o => norm(o.n) === norm(n.n) && (!o.g || norm(o.g) === norm(n.g)));
+    const it = old || { id: uid() };
+    Object.assign(it, n);
+    if (c) it.c = c;
+    if (!old) S.cfg.lux.push(it);
+    if (c) for (const e of entries()) if (e.l === it.id) e.c = c;
+  }
+  for (const g of x.goals) {
+    const n = { n: g.n.trim(), t: Number(g.t) || 0, src: String(g.src || ''), d: String(g.d || '') };
+    const old = S.cfg.goals.find(o => norm(o.n) === norm(n.n) || (n.src && o.src === n.src && o.d === n.d));
+    if (old) Object.assign(old, n); else S.cfg.goals.push({ id: uid(), s: 0, ...n });
+  }
+}
+
+/** Categoria sugerida para uma peça nova: a das outras peças da mesma secção. */
+function luxCatGuess(sec) {
+  const same = sec && S.cfg.lux.find(x => x.g === sec && x.c && S.cfg.cats.some(c => c.id === x.c));
+  return same ? same.c : '';
 }
 
 const incList = () => [...new Set([...S.cfg.inc, ...entries().map(e => e.ic).filter(Boolean)])];
@@ -164,7 +219,8 @@ function deleteCategory(c) {
     if (tgt) {
       for (const e of entries()) if (e.c === c.id) e.c = tgt.id;
       S.cfg.reg.forEach(r => { if (r.c === c.id) r.c = tgt.id; });
-    }
+    } else for (const e of entries()) if (e.c === c.id && e.l) delete e.c; // compra: continua na peça
+    S.cfg.lux.forEach(l => { if (l.c === c.id) { if (tgt) l.c = tgt.id; else delete l.c; } });
     mergeInPlans(c.n, tgt ? tgt.n : '');
     S.cfg.cats = S.cfg.cats.filter(x => x !== c);
   };
@@ -667,9 +723,11 @@ export const ACTIONS = {
       fields: [
         { k: 'n', l: 'Nome', v: l ? l.n : '', ph: 'Ex.: Calçado', autofocus: !l },
         { k: 'g', l: 'Secção', v: l ? l.g || '' : V.luxSec || '', ph: 'Ex.: Roupa, calçado e acessórios', list: sections },
+        { k: 'c', l: 'Conta também na categoria', type: 'select', o: [['', 'Nenhuma'], ...catOpts()], v: l ? l.c || '' : luxCatGuess(l ? l.g : V.luxSec) },
         { k: 'q', l: 'Quantos por ano', type: 'int', v: l ? l.q : 1 },
         { k: 'b', l: 'Orçamento anual (€)', type: 'money', v: l && l.b ? moneyInput(l.b) : '', ph: 'Sem orçamento' },
       ],
+      after: '<p class="mut small">Ao comprares, o registo desconta nesta peça e entra também na categoria: no Início, nos orçamentos e no plano.</p>',
       buttons: l ? [{ label: 'Apagar', cls: 'danger', onClick: () => deleteLux(l) }] : [],
       onSubmit(r) {
         const name = r.n.trim();
@@ -678,9 +736,13 @@ export const ACTIONS = {
         if (!Number.isFinite(q) || q < 0 || q > 50) return '«Quantos por ano» tem de ser de 0 a 50.';
         const b = r.b.trim() ? parseMoney(r.b) : 0;
         if (Number.isNaN(b) || b < 0) return 'Orçamento inválido.';
-        const g = r.g.trim();
-        if (l) Object.assign(l, { n: name, q, b, g });
-        else S.cfg.lux.push({ id: uid(), n: name, q, b, g });
+        const g = r.g.trim(), c = S.cfg.cats.some(x => x.id === r.c) ? r.c : '';
+        const it = l || { id: uid() };
+        Object.assign(it, { n: name, q, b, g });
+        if (c) it.c = c; else delete it.c;
+        if (!l) S.cfg.lux.push(it);
+        // As compras já feitas desta peça passam a contar na categoria escolhida.
+        for (const e of entries()) if (e.l === it.id) { if (c) e.c = c; else delete e.c; }
         save();
       },
     });
@@ -1108,12 +1170,20 @@ export const ACTIONS = {
       let parsed;
       try { parsed = parseBackup(await file.text()); } catch { toast('Esse ficheiro não é uma cópia desta app.'); return; }
       if (parsed.kind === 'plan') {
-        withUndo('Plano importado', () => {
-          for (const [y, p] of Object.entries(parsed.plan)) S.cfg.plan[y] = fixPlan(p);
-          Object.values(parsed.plan).forEach(p => Object.keys(p.c).forEach(n => {
-            if (!S.cfg.cats.some(c => c.n === n)) S.cfg.cats.push({ id: uid(), n, m: 0, a: 0 });
-          }));
+        const years = Object.keys(parsed.plan), bits = [];
+        if (years.length) bits.push(`o plano de <b>${years.join(', ')}</b> (substitui o que lá estiver)`);
+        if (parsed.reg.length) bits.push(`<b>${parsed.reg.length}</b> pagamentos regulares`);
+        if (parsed.lux.length) bits.push(`<b>${parsed.lux.length}</b> compras planeadas`);
+        if (parsed.goals.length) bits.push(`<b>${parsed.goals.length}</b> ${parsed.goals.length === 1 ? 'meta' : 'metas'}`);
+        if (!bits.length) { toast('Esse ficheiro não tem nada para importar.'); return; }
+        const ok = await confirmSheet({
+          title: 'Importar este plano?',
+          text: `Traz ${bits.join(', ')}. Os que já existirem com o mesmo nome são atualizados.
+            Os teus movimentos e saldos não mudam.`,
+          ok: 'Importar',
         });
+        if (!ok) return;
+        withUndo('Plano importado', () => importPlan(parsed));
         return;
       }
       const d = parsed.data, dates = Object.values(d.months).flat().map(e => e.d).sort();

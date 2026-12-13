@@ -185,7 +185,7 @@ export const withPerson = (e, name) => {
 
 /* ---------- Orçamentos por categoria ---------- */
 
-/** Gasto por categoria (id → €). Compras de luxos não contam nas categorias. */
+/** Gasto por categoria (id → €). As compras só contam se a peça estiver ligada a uma categoria. */
 export function spentByCat(entries) {
   const o = Object.create(null);
   for (const e of entries) if (e.c && e.k !== 'rec' && e.k !== 'tr' && e.k !== 'fat') o[e.c] = (o[e.c] || 0) + e.v;
@@ -330,9 +330,12 @@ export function luxStatus(l, yearEntries) {
 
 /* ---------- Plano anual (previsto vs real) ---------- */
 
-/** Nome com que um movimento entra no plano. As compras de luxos contam na categoria de roupa, se existir. */
+/**
+ * Nome com que um movimento entra no plano. Uma compra ligada a uma categoria conta nela;
+ * as antigas, sem categoria, contam na de roupa, se existir.
+ */
 export function planName(cfg, e, plan) {
-  if (e.l) {
+  if (e.l && !cfg.cats.some(c => c.id === e.c)) {
     const roupa = plan.c['Roupa / Calçado/ Acessórios'] ? 'Roupa / Calçado/ Acessórios'
       : Object.keys(plan.c).find(n => norm(n).includes('roupa'));
     if (roupa) return roupa;

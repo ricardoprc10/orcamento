@@ -53,9 +53,8 @@ function entryLook(e, cats, lux) {
   if (e.k === 'aj') return { name: 'Ajuste de saldo', html: bubble('a', { i: 'wallet', col: 13 }) };
   if (e.k === 'dv') return { name: 'Acerto de contas', html: bubble('p', { i: 'users', col: 6 }) };
   if (e.k === 'rec') return { name: e.ic || 'Receita', html: incIcon(e.ic) };
-  const l = lux.get(e.l);
-  if (l) return { name: l.n, html: bubble(l.n, luxSaved(l)) };
-  const c = cats.get(e.c);
+  const l = lux.get(e.l), c = cats.get(e.c);
+  if (l) return { name: l.n, html: c ? catIcon(c) : bubble(l.n, luxSaved(l)) };
   return { name: c ? c.n : '', html: c ? catIcon(c) : bubble(e.t) };
 }
 

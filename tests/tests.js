@@ -264,6 +264,31 @@ test('parseBackup recusa ficheiros que não são cópias', () => {
   eq(threw, true);
   eq(parseBackup(JSON.stringify({ cfg: { cats: [] }, months: {} })).kind !== 'plan', true, 'cópia válida');
 });
+test('parseBackup lê um ficheiro de plano com pagamentos, compras e metas', () => {
+  const p = parseBackup(JSON.stringify({
+    plan: { 2030: { c: { Gasóleo: Array(12).fill(10) } }, xx: {} },
+    reg: [{ n: 'Seguro', v: 100, f: 'a', mo: 3, cn: 'Carro' }, { v: 5 }],
+    lux: [{ n: 'Calças', q: 2, b: 80, g: 'Roupa', cn: 'Vestuário' }],
+    goals: [{ n: 'Meta', t: 5000, src: 'all', d: '2030-12-31' }],
+  }));
+  eq(p.kind, 'plan');
+  eq(Object.keys(p.plan), ['2030'], 'só anos válidos');
+  eq(p.reg.length, 1, 'pagamento sem nome ignorado');
+  eq([p.lux.length, p.goals.length], [1, 1]);
+});
+test('compra ligada a uma categoria conta nela e no plano', () => {
+  const cfg = { cats: [{ id: 'r', n: 'Vestuário' }, { id: 's', n: 'Super' }], lux: [{ id: 'L', n: 'Calças', c: 'r' }], reg: [],
+    plan: { 2030: { c: { Vestuário: Array(12).fill(50), Roupa: Array(12).fill(0) }, g: {}, inc: Array(12).fill(0) } } };
+  const es = [
+    { d: '2030-01-05', v: 40, k: 'conta', acc: 'A', l: 'L', c: 'r' },
+    { d: '2030-01-06', v: 30, k: 'conta', acc: 'A', l: 'L' },          // compra antiga, sem categoria
+    { d: '2030-01-07', v: 20, k: 'conta', acc: 'A', c: 's' },
+  ];
+  eq(C.spentByCat(es), { r: 40, s: 20 }, 'só a compra ligada entra na categoria');
+  eq(C.planName(cfg, es[0], cfg.plan[2030]), 'Vestuário');
+  eq(C.planName(cfg, es[1], cfg.plan[2030]), 'Roupa', 'a antiga continua na roupa');
+  eq(C.luxStatus({ id: 'L', q: 3, b: 150 }, es).bought.length, 2, 'as duas descontam na peça');
+});
 
 /* ---------- icons.js ---------- */
 test('ícones automáticos pelo nome', () => {
