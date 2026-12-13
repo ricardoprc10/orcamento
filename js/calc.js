@@ -52,21 +52,81 @@ export const balanceOf = (cfg, entries, name) => {
 
 /* ---------- Pagamentos regulares e "quanto posso gastar" ---------- */
 
+/** Frequências: f = 'm' mensal · 't' trimestral · 's' semestral · 'a' anual (meses entre pagamentos). */
+export const REG_PERIOD = { m: 1, t: 3, s: 6, a: 12 };
+export const regPeriod = r => REG_PERIOD[r.f] || 1;
+
+/** Meses desde o último mês de pagamento (0 = paga-se neste mês). mo = mês (1–12) de um dos pagamentos. */
+const sinceDue = (r, ym) => { const p = regPeriod(r); return ((+ym.slice(5, 7) - (r.mo || 1)) % p + p) % p; };
+
+/** O pagamento cai no mês "AAAA-MM"? (não conta antes do mês em que foi criado, se souber qual é) */
+export const regDueIn = (r, ym) => !(r.from && ym < r.from) && sinceDue(r, ym) === 0;
+
+/** Próximo mês ("AAAA-MM") em que o pagamento cai, a partir de ym (inclusive). */
+export function regNext(r, ym) {
+  let k = ym;
+  for (let i = 0; i < 24 && !regDueIn(r, k); i++) k = addMonths(k, 1);
+  return k;
+}
+
+/**
+ * Estado dos pagamentos regulares no mês de hoje.
+ * due: cai neste mês · paid: já registado (ou marcado como pago) · late: devia estar pago · next: próximo mês.
+ */
 export function regState(cfg, months, todayIso) {
   const ym = todayIso.slice(0, 7), day = +todayIso.slice(8);
   const done = new Set((months[ym] || []).map(e => e.r).filter(Boolean));
   return cfg.reg.map(r => {
-    const paid = done.has(r.id) || r.skip === ym;
-    return { r, paid, late: !paid && day >= r.day };
+    const due = regDueIn(r, ym);
+    const paid = due && (done.has(r.id) || r.skip === ym);
+    return { r, due, paid, late: due && !paid && day >= r.day, next: due ? ym : regNext(r, addMonths(ym, 1)) };
   });
 }
 
-/** Disponível menos pagamentos regulares por fazer, a dividir pelos dias que faltam (incluindo hoje). */
+/**
+ * Quanto já devias ter posto de parte para os pagamentos que não são mensais
+ * (ex.: IUC de 120 € em maio: em dezembro, 7 meses depois do último, são 70 €; no mês do
+ * pagamento conta como "por pagar" e a seguir a reserva volta a zero).
+ */
+export function regReserved(cfg, todayIso) {
+  const ym = todayIso.slice(0, 7);
+  return round2(total(cfg.reg.filter(r => regPeriod(r) > 1).map(r => {
+    const d = sinceDue(r, ym);
+    if (!d || (r.from && ym < r.from)) return 0;
+    // Começa a juntar no último pagamento (ou quando criaste o pagamento, se for depois)
+    // e reparte o valor pelos meses que faltam até ao próximo.
+    let start = addMonths(ym, -d);
+    if (r.from && r.from > start) start = r.from;
+    const span = monthsBetween(start, regNext(r, ym));
+    return span > 0 ? (r.v * monthsBetween(start, ym)) / span : 0;
+  })));
+}
+
+const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+
+/** Previsto por categoria (nome → 12 valores) vindo dos pagamentos regulares, num ano. */
+export function regPlan(cfg, year) {
+  const out = Object.create(null);
+  for (const r of cfg.reg) {
+    const c = cfg.cats.find(x => x.id === r.c);
+    if (!c) continue;
+    for (let i = 0; i < 12; i++) {
+      if (regDueIn(r, `${year}-${String(i + 1).padStart(2, '0')}`)) (out[c.n] ||= Array(12).fill(0))[i] += r.v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Disponível menos pagamentos regulares por fazer este mês e menos o que está reservado
+ * para os pagamentos não mensais, a dividir pelos dias que faltam (incluindo hoje).
+ */
 export function dailyAllowance(cfg, months, available, todayIso) {
-  const due = total(regState(cfg, months, todayIso).filter(x => !x.paid).map(x => x.r.v));
+  const due = total(regState(cfg, months, todayIso).filter(x => x.due && !x.paid).map(x => x.r.v));
+  const reserved = regReserved(cfg, todayIso);
   const days = daysInMonth(todayIso.slice(0, 7)) - +todayIso.slice(8) + 1;
-  const free = available - due;
-  return { due, free, days, perDay: Math.max(0, free) / days };
+  const free = available - due - reserved;
+  return { due, reserved, free, days, perDay: Math.max(0, free) / days };
 }
 
 /* ---------- Cartão de crédito ---------- */
@@ -211,17 +271,18 @@ export function planName(cfg, e, plan) {
  * view: 'mês' (só o mês mi), 'acum' (de janeiro até mi) ou 'ano' (o ano todo). mi = 0…11.
  */
 export function planNumbers(cfg, entries, year, mi, view) {
-  const p = cfg.plan[year];
+  const p = cfg.plan[year], regs = regPlan(cfg, year);
   const from = view === 'mês' ? mi : 0, to = view === 'ano' ? 11 : mi;
   const cut = arr => total((arr || []).slice(from, to + 1));
   const es = entries.filter(e => e.d.startsWith(year) && +e.d.slice(5, 7) - 1 >= from && +e.d.slice(5, 7) - 1 <= to);
   const real = Object.create(null);
   for (const e of es) if (isExpense(e)) { const n = planName(cfg, e, p); real[n] = (real[n] || 0) + e.v; }
-  const names = [...new Set([...Object.keys(p.c), ...Object.keys(real)])];
-  const plan = n => (p.c[n] ? cut(p.c[n]) : 0);
+  // Previsto de cada categoria = o que escreveste no plano + os pagamentos regulares dessa categoria.
+  const names = [...new Set([...Object.keys(p.c), ...Object.keys(regs), ...Object.keys(real)])];
+  const plan = n => cut(p.c[n]) + cut(regs[n]);
   const byGroup = new Map();
   for (const n of names) {
-    if (!(p.c[n] || real[n])) continue;
+    if (!(p.c[n] || regs[n] || real[n])) continue;
     const g = (p.g && p.g[n]) || 'Outros';
     if (!byGroup.has(g)) byGroup.set(g, []);
     byGroup.get(g).push(n);
@@ -230,7 +291,7 @@ export function planNumbers(cfg, entries, year, mi, view) {
     .map(([name, list]) => ({ name, names: list.sort((a, b) => plan(b) - plan(a)), plan: total(list.map(plan)), real: total(list.map(n => real[n] || 0)) }))
     .sort((a, b) => b.plan - a.plan);
   return {
-    plan, real, groups,
+    plan, real, groups, regs,
     incPlan: cut(p.inc), incReal: sumV(es.filter(e => e.k === 'rec')),
     expPlan: total(names.map(plan)), expReal: total(Object.values(real)),
   };
@@ -413,7 +474,7 @@ export function monthForecast(cfg, months, todayIso) {
   const elapsed = +todayIso.slice(8), dim = daysInMonth(ym), left = dim - elapsed;
   const daily = list.filter(e => !e.r && e.v < ONE_OFF);
   const spent = sumV(list);
-  const due = total(regState(cfg, months, todayIso).filter(x => !x.paid).map(x => x.r.v));
+  const due = total(regState(cfg, months, todayIso).filter(x => x.due && !x.paid).map(x => x.r.v));
   const pace = v => (v / elapsed) * left;
   const projected = spent + pace(sumV(daily)) + due;
   const byCat = spentByCat(list), dailyCat = spentByCat(daily);

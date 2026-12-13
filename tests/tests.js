@@ -124,6 +124,25 @@ test('quanto posso gastar por dia', () => {
   const pago = C.dailyAllowance(cfg, { '2026-12': [{ r: 'r1' }] }, 150, '2026-12-20');
   eq(pago.due, 0, 'já pago');
 });
+test('pagamentos regulares: frequências, reservas e plano', () => {
+  const iuc = { id: 'i', n: 'IUC', v: 120, day: 10, c: 'c2', f: 'a', mo: 5 };
+  const seg = { id: 's', n: 'Seguro', v: 300, day: 1, c: 'c2', f: 's', mo: 3 };
+  eq(C.regDueIn(iuc, '2027-05'), true, 'IUC em maio');
+  eq(C.regDueIn(iuc, '2027-06'), false, 'IUC não em junho');
+  eq([C.regDueIn(seg, '2027-03'), C.regDueIn(seg, '2027-09'), C.regDueIn(seg, '2027-06')], [true, true, false], 'semestral');
+  eq(C.regNext(iuc, '2026-12'), '2027-05', 'próximo IUC');
+  const c2 = { ...cfg, reg: [iuc] };
+  eq(C.regReserved(c2, '2026-12-13'), 70, 'IUC: 7 de 12 meses');
+  eq(C.regReserved({ ...cfg, reg: [{ ...iuc, from: '2026-12' }] }, '2027-02-01'), 48, 'criado em dezembro: 2 de 5 meses');
+  eq(C.regReserved(c2, '2027-05-02'), 0, 'no mês do pagamento conta como por pagar');
+  const a = C.dailyAllowance(c2, {}, 1000, '2026-12-20');
+  eq([a.due, a.reserved, a.free], [0, 70, 930], 'por dia desconta o reservado');
+  eq(C.regState(c2, {}, '2026-12-20')[0].due, false, 'IUC não cai em dezembro');
+  const plan = C.regPlan({ ...cfg, reg: [iuc, seg, { id: 'r9', n: 'Crédito', v: 200, c: 'c1' }] }, '2027');
+  eq([plan.Carro[4], plan.Carro[2], plan.Carro[8], plan.Carro[0], plan.Comida[0]], [120, 300, 300, 0, 200], 'entram nas categorias');
+  const c3 = { ...cfg, reg: [iuc], plan: { 2027: { c: { Carro: Array(12).fill(50) }, g: {}, inc: Array(12).fill(0) } } };
+  eq(C.planNumbers(c3, [], '2027', 4, 'mês').plan('Carro'), 170, 'maio: 50 escritos + 120 do IUC');
+});
 test('pagamento regular em atraso', () => {
   eq(C.regState(cfg, {}, '2026-12-06')[0].late, true);
   eq(C.regState(cfg, {}, '2026-12-04')[0].late, false);

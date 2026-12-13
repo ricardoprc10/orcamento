@@ -4,7 +4,7 @@
 import { S, V, entries, save, rerender, addEntry, removeEntry, findEntry, replaceAll, backupJSON, parseBackup, fixPlan, writePref, snapshot, restoreSnapshot } from './store.js';
 import { sheet, confirmSheet, toast, withUndo, KEEP, setTheme, entryList, catIcon, incIcon, catSaved, incSaved, luxSaved } from './ui.js';
 import { $, esc, eur, uid, today, thisMonth, addDays, addMonths, daysInMonth, parseMoney, moneyInput, fmtDate, monthLong, download, norm, round2, sumV } from './util.js';
-import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc } from './calc.js';
+import { balances, accountNets, usage, cardDebt, planAverages, toCSV, lastMonths, monthlySums, isExpense, rendInc, regDueIn, regNext, regPeriod, regPlan, REG_PERIOD } from './calc.js';
 import { go, back } from './router.js';
 import { entrySheet } from './entry.js';
 import { glyph, bubble, COLORS, ICON_KEYS, lookFor, accLook, invType, invProvider } from './icons.js';
@@ -13,12 +13,14 @@ import { miniChart } from './charts.js';
 import { pinOn, validPin, setPin, checkPin, clearPin, bioOn, bioAvailable, enableBio, disableBio, lockNow } from './lock.js';
 
 /** Mostrado em "Mais". Muda também VERSION em sw.js quando publicares. */
-export const APP_VERSION = '3.12 · 13/12/2026';
+export const APP_VERSION = '3.13 · 13/12/2026';
 
 /* ---------- Opções e validações ---------- */
 
 const YESNO = [['', 'Não'], ['1', 'Sim']];
 const APPLY = [['1', 'Só este mês'], ['2', 'Este mês e os seguintes'], ['3', 'Todo o ano']];
+const FREQS = [['m', 'Todos os meses'], ['t', 'De 3 em 3 meses'], ['s', 'De 6 em 6 meses'], ['a', 'Uma vez por ano']];
+const MONTH_OPTS = Array.from({ length: 12 }, (_, i) => [i + 1, new Date(2026, i, 15).toLocaleDateString('pt-PT', { month: 'long' })]);
 const INV_TYPES = [['robo', 'Robo Advisor'], ['acoes', 'Ações'], ['fundos', 'Fundos'], ['outro', 'Outro']];
 
 const cashAccs = () => S.cfg.accs.filter(a => !a.inv);
@@ -655,13 +657,17 @@ export const ACTIONS = {
     sheet({
       title: x ? x.n : 'Novo pagamento regular',
       fields: [
-        { k: 'n', l: 'Nome', v: x ? x.n : '', ph: 'Ex.: Renda', autofocus: !x },
+        { k: 'n', l: 'Nome', v: x ? x.n : '', ph: 'Ex.: IUC', autofocus: !x },
         { k: 'v', l: 'Valor (€)', type: 'money', v: x ? moneyInput(x.v) : '' },
+        { k: 'f', l: 'De quanto em quanto tempo', type: 'select', o: FREQS, v: x ? x.f || 'm' : 'm' },
+        { k: 'mo', l: 'Em que mês', type: 'select', o: MONTH_OPTS, v: x ? x.mo || 1 : +mo.slice(5, 7), show: r => r.f !== 'm' },
         { k: 'day', l: 'Dia do mês', type: 'int', v: x ? x.day : 1 },
-        { k: 'c', l: 'Categoria', type: 'select', o: catOpts(), v: x && x.c },
+        { k: 'c', l: 'Categoria (entra no orçamento dela)', type: 'select', o: catOpts(), v: x && x.c },
         { k: 'acc', l: 'Conta', type: 'select', o: accOpts(cashAccs()), v: x && x.acc },
-        { k: 'p', l: 'Este mês já está pago?', type: 'segment', o: YESNO, v: x && x.skip === mo ? '1' : '' },
+        { k: 'p', l: 'Este mês já está pago?', type: 'segment', o: YESNO, v: x && x.skip === mo ? '1' : '',
+          show: r => regDueIn({ f: r.f, mo: +r.mo }, mo) },
       ],
+      after: '<p class="mut small">Nos trimestrais e semestrais, escolhe um dos meses do pagamento: a app calcula os outros.</p>',
       buttons: x ? [{ label: 'Apagar', cls: 'danger', onClick() { withUndo('Pagamento apagado', () => { S.cfg.reg = S.cfg.reg.filter(y => y !== x); }); } }] : [],
       onSubmit(r) {
         const name = r.n.trim();
@@ -669,7 +675,10 @@ export const ACTIONS = {
         const a = amount(r.v);
         if (a.error) return a.error;
         const day = Math.min(31, Math.max(1, Math.round(Number(r.day) || 1)));
-        const n = { id: x ? x.id : uid(), n: name, v: a.v, day, c: r.c, acc: r.acc, skip: r.p ? mo : '' };
+        const f = REG_PERIOD[r.f] ? r.f : 'm';
+        const n = { id: x ? x.id : uid(), n: name, v: a.v, day, c: r.c, acc: r.acc, f, mo: f === 'm' ? 1 : +r.mo,
+          from: x ? x.from || '' : mo };
+        n.skip = r.p && regDueIn(n, mo) ? mo : '';
         if (x) Object.assign(x, n); else S.cfg.reg.push(n);
         save();
       },
@@ -700,9 +709,11 @@ export const ACTIONS = {
     const r = S.cfg.reg.find(x => x.id === id);
     if (!r) return;
     const t = today(), on = ym => `${ym}-${String(Math.min(r.day, daysInMonth(ym))).padStart(2, '0')}`;
-    let d = on(t.slice(0, 7));
-    if (d < t) d = on(addMonths(t.slice(0, 7), 1));
-    gcal('Pagar: ' + r.n, d, '0900', 'FREQ=MONTHLY' + (r.day > 28 ? ';BYMONTHDAY=-1' : ''));
+    let d = on(regNext(r, t.slice(0, 7)));
+    if (d < t) d = on(regNext(r, addMonths(t.slice(0, 7), 1)));
+    const p = regPeriod(r);
+    const rule = p === 12 ? 'FREQ=YEARLY' : 'FREQ=MONTHLY' + (p > 1 ? ';INTERVAL=' + p : '') + (r.day > 28 ? ';BYMONTHDAY=-1' : '');
+    gcal('Pagar: ' + r.n, d, '0900', rule);
   },
 
   daily() { gcal('Registar despesas', today(), '2100', 'FREQ=DAILY'); },
@@ -774,13 +785,20 @@ export const ACTIONS = {
   plan(name) {
     const y = V.month.slice(0, 4), mi = +V.month.slice(5, 7) - 1, p = S.cfg.plan[y];
     if (!p) return;
-    const free = S.cfg.cats.filter(c => !p.c[c.n]).sort(byName);
+    const free = S.cfg.cats.filter(c => !p.c[c.n] && !regPlan(S.cfg, y)[c.n]).sort(byName);
     if (!name && !free.length) { toast('Todas as categorias já estão no plano.'); return; }
     const c = name && S.cfg.cats.find(x => x.n === name);
     const vals = name && p.c[name] ? p.c[name] : Array(12).fill(0);
     const groups = [...new Set(Object.values(p.g))].sort();
+    // Pagamentos regulares desta categoria: entram sozinhos no plano, por cima do que escreveres.
+    const regOf = name ? regPlan(S.cfg, y)[name] : null;
+    const regSum = regOf ? regOf.reduce((s, v) => s + v, 0) : 0;
+    const regList = name ? S.cfg.reg.filter(r => (S.cfg.cats.find(c2 => c2.id === r.c) || {}).n === name) : [];
+    const regInfo = regList.length ? `<div class="box reginfo"><b>Pagamentos regulares (já incluídos)</b>
+      ${regList.map(r => `<span class="prow"><span class="mut">${esc(r.n)} · ${esc(FREQS.find(f => f[0] === (r.f || 'm'))[1].toLowerCase())}</span><b>${eur(r.v)}</b></span>`).join('')}
+      <span class="prow tot"><span>No ano</span><b>${eur(regSum)}</b></span></div>` : '';
     // Os 12 meses à vista, todos alteráveis; "Igual em todos" copia um valor para o ano inteiro.
-    const grid = `<p class="fl">Valor previsto em cada mês (€)</p>
+    const grid = regInfo + `<p class="fl">${regList.length ? 'Mais, além dos pagamentos regulares (€)' : 'Valor previsto em cada mês (€)'}</p>
       <div class="mgrid">${vals.map((v, i) => `<label class="${i === mi ? 'cur' : ''}"><span>${esc(monthLong(`${y}-${String(i + 1).padStart(2, '0')}`).slice(0, 3))}</span>
         <input id="pm_${i}" inputmode="decimal" autocomplete="off" value="${v ? esc(moneyInput(v)) : ''}" placeholder="0"></label>`).join('')}</div>
       <div class="mgrid-tot"><span class="mut">Total do ano</span><b id="pm_tot"></b></div>
@@ -795,7 +813,7 @@ export const ACTIONS = {
       buttons: name ? [{ label: 'Tirar do plano', cls: 'danger', onClick() { withUndo(`${name} saiu do plano`, () => { delete p.c[name]; delete p.g[name]; }); } }] : [],
       mount(form) {
         const ins = Array.from({ length: 12 }, (_, i) => form.querySelector('#pm_' + i));
-        const tot = () => { form.querySelector('#pm_tot').textContent = eur(ins.reduce((s, x) => s + (parseMoney(x.value) || 0), 0)); };
+        const tot = () => { form.querySelector('#pm_tot').textContent = eur(regSum + ins.reduce((s, x) => s + (parseMoney(x.value) || 0), 0)); };
         form.addEventListener('input', tot);
         form.querySelector('#pm_fill').onclick = () => {
           const v = parseMoney(form.querySelector('#pm_all').value);

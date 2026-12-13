@@ -277,6 +277,10 @@ table.months tr.tot td { font-weight: 800; border-top: 2px solid var(--s3); }
 .bchip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; min-height: 0; border-radius: 999px; background: var(--s2); border: 1px solid var(--ln); font-size: .8rem; font-weight: 600; color: var(--mut); }
 .bchip b { color: var(--ink); font-weight: 700; }
 .payoff { padding: 12px 16px; }
+.reginfo { padding: 12px 16px; margin: 4px 0 6px; }
+.reginfo > b { display: block; font-size: .86rem; margin-bottom: 4px; }
+.center { text-align: center; }
+p.center { margin: 14px 8px; }
 .prow { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: .92rem; }
 .prow.tot { border-top: 1px solid var(--ln); margin-top: 6px; padding-top: 10px; font-weight: 700; font-size: 1rem; }
 /* Saldo no Início */
@@ -314,6 +318,8 @@ table.months tr.tot td { font-weight: 800; border-top: 2px solid var(--s3); }
 }
 button.item:active, .item .plain:active { background: var(--s2); transform: none; }
 .item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.item button.txt { align-items: stretch; justify-content: center; gap: 0; text-align: left; }
+.item button.txt .mut { white-space: normal; font-weight: 600; font-size: .84rem; }
 .item .t { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .txt .mut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .amt { white-space: nowrap; font-weight: 700; }

@@ -14,7 +14,7 @@ export function render() {
   const yr = all.filter(e => e.d.startsWith(y));
   const left = cfg.lux.reduce((s, l) => s + Math.max(0, luxStatus(l, yr).left), 0);
   const debt = cardDebt(all), room = cardRoom(cfg, all);
-  const due = regState(cfg, S.months, today()).filter(x => !x.paid).length;
+  const due = regState(cfg, S.months, today()).filter(x => x.due && !x.paid).length;
   const limits = cfg.cats.filter(c => c.m || c.a).length;
 
   const tile = (route, i, col, title, sub) => `<button class="tile" data-a="tab" data-v="${route}">${bubble(title, { i, col })}
