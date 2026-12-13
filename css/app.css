@@ -364,6 +364,7 @@ button.item:active, .item .plain:active { background: var(--s2); transform: none
 .search input { flex: 1; min-width: 0; border: 0; background: none; padding: 13px 0; font-size: 16px; outline: none; color: var(--ink); }
 .fchips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 6px; padding: 0 16px 4px; scrollbar-width: none; }
 .fchips::-webkit-scrollbar { display: none; }
+.fchips::after { content: ''; flex: none; width: 10px; } /* espaço no fim, para o último filtro não ficar cortado */
 .fchips button { flex: none; min-height: 36px; padding: 6px 14px; font-size: .85rem; color: var(--mut); }
 .fchips button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: transparent; }
 .rescount { margin: 12px 2px; }
