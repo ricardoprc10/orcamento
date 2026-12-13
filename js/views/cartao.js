@@ -15,13 +15,19 @@ export function render() {
         <div class="hrow"><span>${room.free < -0.004 ? `Passaste o limite em <b>${eur(-room.free)}</b>` : `Disponível <b>${eur(room.free)}</b>`}</span>
           <button class="ghost lim" data-a="cardLimit">Limite ${eur(room.lim)}</button></div></div>`
     : `<button class="ghost lim solo" data-a="cardLimit">Definir limite do cartão</button>`;
-  // Quanto ficavas a ter (dinheiro disponível, sem investimentos) se pagasses hoje tudo o que está por pagar.
-  const cash = balances(S.cfg, all).filter(b => !b.inv).reduce((s, b) => s + b.bal, 0);
-  const after = cash - Math.max(0, debt);
+  // Quanto ficavas a ter se pagasses hoje tudo o que está por pagar: só o disponível e com os investimentos (valor atual).
+  const bals = balances(S.cfg, all);
+  const cash = bals.filter(b => !b.inv).reduce((s, b) => s + b.bal, 0);
+  const invested = bals.filter(b => b.inv).reduce((s, b) => s + b.value, 0);
+  const hasInv = bals.some(b => b.inv);
+  const after = cash - Math.max(0, debt), afterAll = after + invested;
+  const money = v => `<b class="${v < -0.004 ? 'neg' : ''}">${eur(v)}</b>`;
   const payoff = debt > 0.004 ? `<div class="box payoff">
       <div class="prow"><span class="mut">Disponível agora</span><b>${eur(cash)}</b></div>
       <div class="prow"><span class="mut">Por pagar no cartão</span><b>− ${eur(debt)}</b></div>
-      <div class="prow tot"><span>Se pagasses o cartão todo</span><b class="${after < -0.004 ? 'neg' : ''}">${eur(after)}</b></div>
+      <div class="prow tot"><span>Disponível depois de pagar</span>${money(after)}</div>
+      ${hasInv ? `<div class="prow"><span class="mut">+ Investimentos (valor de hoje)</span><b>${eur(invested)}</b></div>
+      <div class="prow tot"><span>Total depois de pagar</span>${money(afterAll)}</div>` : ''}
     </div>` : '';
   return appbar('Cartão de crédito', { back: true })
     + `<section class="hero card">
