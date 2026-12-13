@@ -178,15 +178,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .pill2.tog[aria-checked=true] .cbox { background: var(--ac); border-color: var(--ac); }
 .pill2.tog .cbox svg.gl { width: 13px; height: 13px; color: #fff; stroke-width: 3; }
 .split { margin: -8px 0 12px; font-size: .84rem; font-weight: 600; }
-/* "Despesas" começa na mesma linha do saldo (18px = margem interior do bloco do saldo) */
-.ktabs { display: flex; gap: 30px; padding: 0 18px; margin: 0 0 12px; border-bottom: 1px solid var(--ln); }
+.ktabs { display: flex; margin: 0 0 12px; border-bottom: 1px solid var(--ln); }
 .ktabs button {
-  flex: none; border: 0; background: none; border-radius: 0; min-height: 46px; padding: 0;
+  flex: 1; border: 0; background: none; border-radius: 0; min-height: 46px;
   color: var(--mut); font-size: 1rem; letter-spacing: .02em; position: relative;
 }
 .ktabs button[aria-pressed=true] { color: var(--ink); }
 .ktabs button[aria-pressed=true]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px;
+  content: ""; position: absolute; left: 22%; right: 22%; bottom: -1px; height: 3px; border-radius: 3px;
   background: linear-gradient(90deg, var(--ac), var(--ac2));
 }
 .pcard { padding: 10px 14px 18px; border-radius: 26px; }
